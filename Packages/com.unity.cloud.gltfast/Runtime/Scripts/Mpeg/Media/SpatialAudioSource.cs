@@ -36,16 +36,26 @@ namespace GLTFast
 
         UnityEngine.AudioSource aSrc;
 
-        // Gain applied to the samples on the audio thread: the Annex D distance gain, evaluated once per frame
-        // on the main thread, and the pregain of the source.
-        private volatile float distanceGain = 1f;
-        /// <summary>The distance gain of Annex D applied to the source now (test aid).</summary>
-        public float CurrentDistanceGain { get { return distanceGain; } }
+        // The Annex D distance gain is the custom rolloff curve of the AudioSource: the audio engine applies it, or the
+        // spatializer plugin when one is selected (Steam Audio takes Unity's curve value by default). The pregain is
+        // applied to the samples in OnAudioFilterRead (the curve cannot go above 1).
+        private AnimationCurve rolloffCurve;
         private float pregainLinear = 1f;
         private int[] reverbFeed;
         private float[] reverbFeedGainLinear;
-        private AudioListener listener;
-        private float nextListenerSearch;
+
+        /// <summary>The distance gain of the rolloff curve for the current distance to the active listener (test aid). Main thread.</summary>
+        public float CurrentDistanceGain
+        {
+            get
+            {
+                if (aSrc == null || rolloffCurve == null) return 1f;
+                var listener = FindFirstObjectByType<AudioListener>();
+                if (listener == null) return 1f;
+                float d = Vector3.Distance(transform.position, listener.transform.position);
+                return rolloffCurve.Evaluate(Mathf.Clamp01(d / aSrc.maxDistance));
+            }
+        }
 
         /// <summary>False when the source type is not supported by this player (it then stays silent).</summary>
         public bool IsSupported { get; private set; } = true;
@@ -53,7 +63,7 @@ namespace GLTFast
 
         // ISO/IEC 23090-14:2024 Annex D: distance gain of the clamped attenuation models,
         // with md the maximum distance, rf the roll factor and rd the reference distance.
-        static float DistanceGain(string model, float d, float md, float rf, float rd)
+        public static float DistanceGain(string model, float d, float md, float rf, float rd)
         {
             float clamped = Mathf.Min(md, Mathf.Max(d, rd));
             switch (model)
@@ -65,11 +75,49 @@ namespace GLTFast
             return 1f;   // noAttenuation, or a function that cannot be evaluated
         }
 
-        // true when Annex D can be evaluated: a known function and attenuationParameters (maximum distance first)
-        bool attenuates;
-        float maxDistance;
-        float rollFactor;
-        float refDistance;
+        /// <summary>Number of curve keys between the reference distance and the maximum distance.</summary>
+        public const int RolloffCurveKeys = 64;
+
+        /// <summary>Distance used as the end of the curve when the maximum distance is not finite, in multiples of the reference distance.</summary>
+        const float UnboundedRange = 1000f;
+
+        /// <summary>
+        /// The Annex D distance gain as a custom rolloff curve. The curve is evaluated by Unity over the distance divided by
+        /// <paramref name="curveMaxDistance"/> (the AudioSource maxDistance); beyond it, the last key holds, which is the clamp at the
+        /// maximum distance of Annex D. Keys are spaced logarithmically from the reference distance (the inverse and exponential models
+        /// fall fastest there) and joined by straight segments, which never overshoot. Gains are clamped to [0, 1], the range of a rolloff
+        /// curve: a negative linearDistance gain (roll factor above 1) is silence.
+        /// </summary>
+        public static AnimationCurve BuildRolloffCurve(string model, float md, float rf, float rd, out float curveMaxDistance)
+        {
+            curveMaxDistance = float.IsInfinity(md) || float.IsNaN(md) ? rd * UnboundedRange : md;
+            if (!(curveMaxDistance > rd))
+            {
+                // the clamped distance is always rd: the gain is 1 everywhere
+                curveMaxDistance = Mathf.Max(rd * 2f, 1f);
+                return AnimationCurve.Constant(0f, 1f, 1f);
+            }
+            var times = new float[RolloffCurveKeys + 1];
+            var values = new float[RolloffCurveKeys + 1];
+            times[0] = 0f;
+            values[0] = 1f;   // below rd the distance is clamped to rd
+            float ratio = curveMaxDistance / rd;
+            for (int i = 0; i < RolloffCurveKeys; i++)
+            {
+                float d = i == RolloffCurveKeys - 1 ? curveMaxDistance : rd * Mathf.Pow(ratio, (float)i / (RolloffCurveKeys - 1));
+                float g = DistanceGain(model, d, md, rf, rd);
+                times[i + 1] = d / curveMaxDistance;
+                values[i + 1] = float.IsNaN(g) || float.IsInfinity(g) ? 1f : Mathf.Clamp01(g);
+            }
+            var keys = new Keyframe[times.Length];
+            for (int i = 0; i < keys.Length; i++)
+            {
+                float inSlope = i > 0 ? (values[i] - values[i - 1]) / (times[i] - times[i - 1]) : 0f;
+                float outSlope = i < keys.Length - 1 ? (values[i + 1] - values[i]) / (times[i + 1] - times[i]) : 0f;
+                keys[i] = new Keyframe(times[i], values[i], inSlope, outSlope);
+            }
+            return new AnimationCurve(keys);
+        }
 
         void ApplyAttenuation()
         {
@@ -83,42 +131,25 @@ namespace GLTFast
             {
                 Debug.LogWarning("Audio attenuation " + attenuationType + " has no attenuationParameters: the signal is not attenuated.");
             }
-            attenuates = known && hasParams;
-
             // attenuationParameters: [maximum distance, roll factor]; the roll factor defaults to 1 when absent
-            maxDistance = hasParams ? attenuationParams[0] : float.PositiveInfinity;
-            rollFactor = hasParams && attenuationParams.Length > 1 ? attenuationParams[1] : 1f;
-            refDistance = Mathf.Max(referenceDistance, 0.0001f);
+            float refDistance = Mathf.Max(referenceDistance, 0.0001f);
+            float curveMaxDistance;
+            if (known && hasParams)
+            {
+                float rollFactor = attenuationParams.Length > 1 ? attenuationParams[1] : 1f;
+                rolloffCurve = BuildRolloffCurve(attenuationType, attenuationParams[0], rollFactor, refDistance, out curveMaxDistance);
+            }
+            else
+            {
+                // Annex D: a function that cannot be evaluated does not attenuate
+                curveMaxDistance = Mathf.Max(refDistance * 2f, 500f);
+                rolloffCurve = AnimationCurve.Constant(0f, 1f, 1f);
+            }
 
-            // Unity's distance rolloff stays flat (gain 1); the Annex D distance gain is applied to the samples in OnAudioFilterRead
             aSrc.rolloffMode = AudioRolloffMode.Custom;
             aSrc.minDistance = refDistance;
-            aSrc.maxDistance = Mathf.Max(refDistance * 2f, 500f);
-            aSrc.SetCustomCurve(AudioSourceCurveType.CustomRolloff, AnimationCurve.Constant(0f, 1f, 1f));
-        }
-
-        void Update()
-        {
-            if (!attenuates)
-            {
-                distanceGain = 1f;
-                return;
-            }
-            if ((listener == null || !listener.isActiveAndEnabled) && Time.unscaledTime >= nextListenerSearch)
-            {
-                listener = FindFirstObjectByType<AudioListener>();
-                nextListenerSearch = Time.unscaledTime + 1f;
-            }
-            if (listener == null)
-            {
-                distanceGain = 1f;
-                return;
-            }
-            float d = Vector3.Distance(transform.position, listener.transform.position);
-            float g = DistanceGain(attenuationType, d, maxDistance, rollFactor, refDistance);
-            // Annex D: a function that cannot be evaluated does not attenuate. A negative value (linearDistance
-            // with a roll factor above 1) is applied as computed: the clause states no limit on the gain.
-            distanceGain = float.IsNaN(g) || float.IsInfinity(g) ? 1f : g;
+            aSrc.maxDistance = curveMaxDistance;
+            aSrc.SetCustomCurve(AudioSourceCurveType.CustomRolloff, rolloffCurve);
         }
 
         void Start()
@@ -218,7 +249,8 @@ namespace GLTFast
             {
                 audioReaderCallback_(data, channels);
             }
-            // reverb feeds take the signal after the pregain and before the distance gain (5.4.1.3, DSR is linked to the reference level)
+            // reverb feeds take the signal after the pregain and before the distance gain (5.4.1.3, DSR is linked to the reference level);
+            // the distance gain (rolloff curve) is applied after the filter chain
             if (reverbFeed != null)
             {
                 for (int k = 0; k < reverbFeed.Length; k++)
@@ -227,12 +259,11 @@ namespace GLTFast
                     if (unit != null) unit.Feed(data, channels, pregainLinear * reverbFeedGainLinear[k]);
                 }
             }
-            float gain = distanceGain * pregainLinear;
-            if (gain != 1f)
+            if (pregainLinear != 1f)
             {
                 for (int i = 0; i < data.Length; i++)
                 {
-                    data[i] *= gain;
+                    data[i] *= pregainLinear;
                 }
             }
         }
