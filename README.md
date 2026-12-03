@@ -36,6 +36,17 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 
+### MPEG-I Scene Description extensions
+
+This repository is a fork of Unity glTFast by [5G-MAG](https://www.5g-mag.com), for the
+[XR Unity Player](https://github.com/5G-MAG/rt-xr-unity-player). It adds support for the MPEG-I Scene Description glTF
+extensions (ISO/IEC 23090-14), contributed by InterDigital, MotionSpell and 5G-MAG.
+
+- The files of these extensions (mostly under `Packages/com.unity.cloud.gltfast/Runtime/Scripts/Mpeg` and `Runtime/Scripts/Schema/Mpeg*`) are licensed
+  under the [5G-MAG Public License v1.0](https://www.5g-mag.com/license), as stated in their headers.
+- The glTFast files changed by the fork keep their Apache License 2.0 header, followed by a `Modified by …` line.
+  Changes marked `//// IDCC` are subject to the InterDigital header they refer to.
+
 ## Trademarks
 
 *Unity&reg;* is a registered trademark of [Unity Technologies][unity].

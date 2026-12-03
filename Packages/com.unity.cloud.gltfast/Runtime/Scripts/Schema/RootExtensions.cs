@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2023 Unity Technologies and the glTFast authors
 // SPDX-License-Identifier: Apache-2.0
+// Modified by InterDigital, MotionSpell and 5G-MAG for the MPEG-I Scene Description extensions (ISO/IEC 23090-14).
 
 // All modification marked by "//// IDCC" are created by InterDigital and subject to the following header
 /*
