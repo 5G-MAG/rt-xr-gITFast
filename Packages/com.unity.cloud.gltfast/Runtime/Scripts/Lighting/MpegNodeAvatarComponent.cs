@@ -1,3 +1,13 @@
+/*
+ * License: 5G-MAG Public License (v1.0)
+ * Author: Jordi J. Gimenez (5G-MAG)
+ * Copyright: (C) 2026 5G-MAG Association
+ *
+ * For full license terms please see the LICENSE file distributed with this
+ * program. If this file is missing then the license can be retrieved from
+ * https://www.5g-mag.com/license.
+ */
+
 // MPEG_node_avatar (ISO/IEC 23090-14:2024(E), 8.3): a node whose referenced meshes are
 // reconstructed from an avatar representation identified by a URN. Reconstruction of an avatar
 // representation is not defined by the text (the representation scheme defines the components),

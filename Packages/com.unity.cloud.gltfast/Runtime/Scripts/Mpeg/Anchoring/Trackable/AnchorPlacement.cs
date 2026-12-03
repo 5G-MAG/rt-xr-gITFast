@@ -1,4 +1,15 @@
 /*
+ * License: 5G-MAG Public License (v1.0)
+ * Author: Jordi J. Gimenez (5G-MAG)
+ * Copyright: (C) 2026 5G-MAG Association
+ * Copyright: (C) 2026 MotionSpell
+ *
+ * For full license terms please see the LICENSE file distributed with this
+ * program. If this file is missing then the license can be retrieved from
+ * https://www.5g-mag.com/license.
+ */
+
+/*
 * Placement of anchored content chosen by the user.
 * ISO/IEC 23090-14:2024 does not say which detected plane a floor or plane trackable uses,
 * so the application may let the user pick it by tapping.

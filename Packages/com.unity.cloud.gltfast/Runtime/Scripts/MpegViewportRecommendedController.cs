@@ -1,3 +1,13 @@
+/*
+ * License: 5G-MAG Public License (v1.0)
+ * Author: Jordi J. Gimenez (5G-MAG)
+ * Copyright: (C) 2026 5G-MAG Association
+ *
+ * For full license terms please see the LICENSE file distributed with this
+ * program. If this file is missing then the license can be retrieved from
+ * https://www.5g-mag.com/license.
+ */
+
 // MPEG_viewport_recommended (ISO/IEC 23090-14:2024(E), 5.5.1): timed translation, rotation and
 // camera parameters that a renderer should apply to the camera object. The data comes from timed
 // accessors (the carriage is not specified by the document, 5.5.1.3 NOTE).

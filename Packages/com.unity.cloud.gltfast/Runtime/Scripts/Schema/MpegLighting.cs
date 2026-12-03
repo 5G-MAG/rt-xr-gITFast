@@ -1,3 +1,13 @@
+/*
+ * License: 5G-MAG Public License (v1.0)
+ * Author: Jordi J. Gimenez (5G-MAG)
+ * Copyright: (C) 2026 5G-MAG Association
+ *
+ * For full license terms please see the LICENSE file distributed with this
+ * program. If this file is missing then the license can be retrieved from
+ * https://www.5g-mag.com/license.
+ */
+
 // Schema classes for MPEG_lights_punctual (8.4.2.2, Table 58), MPEG_lights_texture_based
 // (8.4.2.1, Tables 55 to 57) and MPEG_node_avatar (8.3.2, Tables 53 and 54).
 

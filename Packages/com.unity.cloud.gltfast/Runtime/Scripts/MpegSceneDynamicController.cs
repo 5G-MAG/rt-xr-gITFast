@@ -1,3 +1,13 @@
+/*
+ * License: 5G-MAG Public License (v1.0)
+ * Author: Jordi J. Gimenez (5G-MAG)
+ * Copyright: (C) 2026 5G-MAG Association
+ *
+ * For full license terms please see the LICENSE file distributed with this
+ * program. If this file is missing then the license can be retrieved from
+ * https://www.5g-mag.com/license.
+ */
+
 // MPEG_scene_dynamic (ISO/IEC 23090-14:2024(E), 5.2.4 and 7.2): scene updates arrive as samples
 // of a track; a sync sample holds a complete glTF JSON document, a non-sync sample holds a JSON
 // Patch document (RFC 6902). The media side hands each sample to MpegSceneUpdates.Enqueue with

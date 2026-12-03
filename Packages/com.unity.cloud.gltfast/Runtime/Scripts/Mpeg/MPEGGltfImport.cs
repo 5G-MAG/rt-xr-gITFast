@@ -1,3 +1,13 @@
+/*
+ * License: 5G-MAG Public License (v1.0)
+ * Author: Nils Duval (MotionSpell)
+ * Copyright: (C) 2025 MotionSpell
+ *
+ * For full license terms please see the LICENSE file distributed with this
+ * program. If this file is missing then the license can be retrieved from
+ * https://www.5g-mag.com/license.
+ */
+
 namespace GLTFast 
 {
     using GLTFast;

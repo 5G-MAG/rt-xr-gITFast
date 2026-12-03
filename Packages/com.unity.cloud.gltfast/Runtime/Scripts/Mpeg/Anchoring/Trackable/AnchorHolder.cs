@@ -1,4 +1,14 @@
 /*
+ * License: 5G-MAG Public License (v1.0)
+ * Author: Jordi J. Gimenez (5G-MAG)
+ * Copyright: (C) 2026 5G-MAG Association
+ *
+ * For full license terms please see the LICENSE file distributed with this
+ * program. If this file is missing then the license can be retrieved from
+ * https://www.5g-mag.com/license.
+ */
+
+/*
 * Carries an anchored scene.
 * AR Foundation destroys the object of an anchor that ARCore drops (for example after tracking was lost), together with everything
 * under it. The scene therefore lives on this holder, which copies the pose of the anchor while the anchor is tracked, and asks for
