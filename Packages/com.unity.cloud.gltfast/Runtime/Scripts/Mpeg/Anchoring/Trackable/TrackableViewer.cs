@@ -159,6 +159,8 @@ namespace GLTFast
                 }
 
                 m_GoRef.transform.SetParent(m_TrackedOb.gameObject.transform,false);
+                // the viewer space is that of a glTF camera: -Z of the glTF nodes is where the eyes or the phone camera look
+                m_GoRef.transform.localRotation = ARUtilities.GltfViewTurn;
                 Debug.Log("Attached to anchor");
                 BuildAnchorInternal();
                 m_TrackStatus = true;
