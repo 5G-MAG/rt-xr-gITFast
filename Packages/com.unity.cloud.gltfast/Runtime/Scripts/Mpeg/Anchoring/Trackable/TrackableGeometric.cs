@@ -26,7 +26,10 @@ namespace GLTFast
     /// Trackable defined as geometric horizontal or vertical plane 
     /// </summary>
     /// 
-    public class TrackableGeometric : MonoBehaviour, IMpegTrackable, IPlaceableTrackable
+    public class TrackableGeometric : MonoBehaviour, IMpegTrackable
+#if UNITY_ANDROID
+        , IPlaceableTrackable // user placement exists only with ARCore
+#endif
     {
 #if UNITY_ANDROID
         private ARPlaneManager m_ArPlaneManager;

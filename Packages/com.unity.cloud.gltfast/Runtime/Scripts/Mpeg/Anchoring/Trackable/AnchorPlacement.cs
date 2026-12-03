@@ -17,14 +17,13 @@
 
 using System.Collections.Generic;
 using UnityEngine;
-#if UNITY_ANDROID
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
-#endif
 
+// Compiled on every platform (the glTFast assembly references AR Foundation everywhere) so that applications can use it without
+// platform guards; only the Android trackables register, so elsewhere it holds no trackable and places nothing.
 namespace GLTFast
 {
-#if UNITY_ANDROID
     /// <summary>
     /// The kind of surface a trackable asks for: TRACKABLE_FLOOR is the floor, TRACKABLE_PLANE a horizontal or vertical plane
     /// as its geometricConstraint says.
@@ -258,5 +257,4 @@ namespace GLTFast
             for (int i = 0; i < s_Trackables.Count; i++) s_Trackables[i].ResetPlacement();
         }
     }
-#endif
 }

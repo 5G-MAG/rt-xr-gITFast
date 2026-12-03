@@ -24,7 +24,10 @@ namespace GLTFast
     /// <summary>
     /// Trackable defined as floor plane 
     /// </summary>
-    public class TrackableFloor : MonoBehaviour, IMpegTrackable, IPlaceableTrackable
+    public class TrackableFloor : MonoBehaviour, IMpegTrackable
+#if UNITY_ANDROID
+        , IPlaceableTrackable // user placement exists only with ARCore
+#endif
     {
 #if UNITY_ANDROID
         private ARPlaneManager m_ArPlaneManager = null;
