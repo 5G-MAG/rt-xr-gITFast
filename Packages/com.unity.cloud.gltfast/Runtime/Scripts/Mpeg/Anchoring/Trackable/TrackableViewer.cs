@@ -135,36 +135,38 @@ namespace GLTFast
             } 
         }  
         
+        // The viewer is the main camera, which may change after the scene is loaded: with an AR session the camera of the XR
+        // Origin becomes the main camera once the session is set up, and the camera that was main at load time is switched off.
+        // The viewer space follows whichever camera is main.
         void Update()
         {
-            if(!m_TrackStatus)
+            var cam = UnityEngine.Camera.main;
+            if (cam == null || !cam.isActiveAndEnabled)
             {
-                if(!m_TrackedOb.isActiveAndEnabled)
+                // no viewer yet: with requiresAnchoring the attached nodes wait hidden
+                if (!m_TrackStatus && m_RequiredAnchoring)
                 {
-                    if(m_RequiredAnchoring)
+                    foreach (GameObject go in m_GoToAttached)
                     {
-                        foreach(GameObject go in m_GoToAttached)
-                        {
-                            go.SetActive(false);
-                        }
+                        if (go != null) go.SetActive(false);
                     }
-                    return;
                 }
-                    
-                m_TrackedOb = UnityEngine.Camera.main;
-                
-                if(m_TrackedOb == null)
-                {
-                    throw new Exception("No ARCamera");
-                }
+                return;
+            }
+            if (m_TrackStatus && cam == m_TrackedOb && m_GoRef.transform.parent == cam.transform) return;
 
-                m_GoRef.transform.SetParent(m_TrackedOb.gameObject.transform,false);
-                // the viewer space is that of a glTF camera: -Z of the glTF nodes is where the eyes or the phone camera look
-                m_GoRef.transform.localRotation = ARUtilities.GltfViewTurn;
-                Debug.Log("Attached to anchor");
+            m_TrackedOb = cam;
+            m_GoRef.transform.SetParent(cam.transform, false);
+            m_GoRef.transform.localPosition = Vector3.zero;
+            // the viewer space is that of a glTF camera: -Z of the glTF nodes is where the eyes or the phone camera look
+            m_GoRef.transform.localRotation = ARUtilities.GltfViewTurn;
+            if (!m_TrackStatus)
+            {
+                Debug.Log("TrackableViewer: attached to the camera " + cam.name);
                 BuildAnchorInternal();
                 m_TrackStatus = true;
             }
+            else Debug.Log("TrackableViewer: the main camera is now " + cam.name + ", the viewer space follows it");
         }
         public void DumpAttributs()
         {
