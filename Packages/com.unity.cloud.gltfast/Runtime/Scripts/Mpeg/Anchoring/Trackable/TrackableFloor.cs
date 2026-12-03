@@ -58,6 +58,9 @@ namespace GLTFast
         private Dictionary<GameObject, Vector3> m_OriginalPositions = new Dictionary<GameObject, Vector3>();
         private Dictionary<GameObject, Quaternion> m_OriginalRotations = new Dictionary<GameObject, Quaternion>();
         private Dictionary<GameObject, Vector3> m_OriginalScales = new Dictionary<GameObject, Vector3>();
+        // On a headset without an AR session the floor is the floor of the tracking space (OpenXR STAGE or LOCAL_FLOOR): this
+        // holder sits at its origin, and the attached nodes keep their glTF transform relative to it. No plane, no placement.
+        private Transform m_HeadsetFloor;
 
         public void InitFromGltf(Trackable  track)
         {
@@ -90,7 +93,16 @@ namespace GLTFast
         }
 
         public  void Init()
-        {  
+        {
+            if (m_HeadsetFloor != null) return;
+            if (ARUtilities.UseHeadsetTrackingSpace)
+            {
+                m_HeadsetFloor = new GameObject("MpegHeadsetFloor").transform;
+                m_HeadsetFloor.SetParent(ARUtilities.HeadsetTrackingSpace, false);
+                m_HeadsetFloor.localRotation = ARUtilities.GltfViewTurn;
+                Debug.Log("TrackableFloor: headset, the floor is the origin of the tracking space");
+                return;
+            }
             if (!EnsureConfiguration())
             {
                 throw new System.Exception("Can't start TrackablFloor. Something went wrong in the configuration");
@@ -203,7 +215,7 @@ namespace GLTFast
         /// </summary>
         public bool Detect()
         {
-            return m_Plane != null || m_Anchor != null;
+            return m_HeadsetFloor != null || m_Plane != null || m_Anchor != null;
         }
 
         /// <summary>
@@ -211,6 +223,10 @@ namespace GLTFast
         /// </summary>
         public Transform Track()
         {
+            if (m_HeadsetFloor != null)
+            {
+                return m_HeadsetFloor;
+            }
             if(m_Anchor == null)
             {
                 return null;
@@ -330,6 +346,13 @@ namespace GLTFast
         public void AttachNodeToTrackable(GameObject go)
         {
             m_GoToAttached.Add(go);
+            if (m_HeadsetFloor != null)
+            {
+                go.transform.SetParent(m_HeadsetFloor, false);
+                go.SetActive(true);
+                m_Attached = true;
+                return;
+            }
             if(m_Anchor != null && !m_Attached)
             {
                 Debug.Log("TrackableFloor::GO Active:" +go.activeSelf);
@@ -442,7 +465,7 @@ namespace GLTFast
             Debug.Log("TrackableFloor::bounds scale" + m_ScaleFactor);
         }
 
-        public bool AwaitingPlacement { get { return m_Anchor == null && !m_AnchorPending; } }
+        public bool AwaitingPlacement { get { return m_HeadsetFloor == null && m_Anchor == null && !m_AnchorPending; } }
 
         public PlacementSurface Surface { get { return PlacementSurface.Floor; } }
 
@@ -450,7 +473,7 @@ namespace GLTFast
 
         public bool PlaceAt(ARPlane plane, Pose pose)
         {
-            if (plane == null || !(AnchorPlacement.PlaceOnAnySurface ? AnchorPlacement.IsUserSurface(plane) : IsFloorCandidate(plane)))
+            if (m_HeadsetFloor != null || plane == null || !(AnchorPlacement.PlaceOnAnySurface ? AnchorPlacement.IsUserSurface(plane) : IsFloorCandidate(plane)))
             {
                 return false;
             }
@@ -590,6 +613,7 @@ namespace GLTFast
 
         public void ResetPlacement()
         {
+            if (m_HeadsetFloor != null) return;
             foreach (GameObject go in m_GoToAttached)
             {
                 if (go != null) go.transform.SetParent(null, false);
@@ -618,6 +642,7 @@ namespace GLTFast
 
         void Update()
         {
+            if (m_HeadsetFloor != null) return;
             // The pose of the anchor is unknown again when ARCore removed the tracked plane (merged into another one): the anchor is set up on
             // a plane that is still tracked, as soon as there is one (8.1.3: the assets are skipped until the pose is known)
             if (m_Plane == null && m_Anchor == null && !AnchorPlacement.TapToPlace && m_ArPlaneManager != null && Time.unscaledTime >= m_NextAdopt)
@@ -665,6 +690,11 @@ namespace GLTFast
         public void Dispose()
         {
             AnchorPlacement.Unregister(this);
+            if (m_HeadsetFloor != null)
+            {
+                Destroy(m_HeadsetFloor.gameObject);
+                m_HeadsetFloor = null;
+            }
             if (m_Holder != null)
             {
                 Destroy(m_Holder.gameObject);

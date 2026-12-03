@@ -84,10 +84,12 @@ namespace GLTFast
             Vector3 p; Quaternion r;
             if (!device.TryGetFeatureValue(CommonUsages.devicePosition, out p)) return false;
             if (!device.TryGetFeatureValue(CommonUsages.deviceRotation, out r)) return false;
-            GameObject origin = null;
-            try { origin = ARUtilities.GetSessionOrigin(); } catch (System.Exception) { }
-            if (origin != null) { position = origin.transform.TransformPoint(p); rotation = origin.transform.rotation * r; }
+            // the XR Origin, or on a headset without an AR session the tracking space of the camera rig
+            Transform origin = ARUtilities.GetTrackingSpace();
+            if (origin != null) { position = origin.TransformPoint(p); rotation = origin.rotation * r; }
             else { position = p; rotation = r; }
+            // the controller space is the OpenXR grip pose, in the glTF reference space
+            rotation = rotation * ARUtilities.GltfViewTurn;
             return true;
         }
 
