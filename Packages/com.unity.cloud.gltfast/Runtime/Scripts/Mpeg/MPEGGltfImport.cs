@@ -28,8 +28,9 @@ namespace GLTFast
 
             try
             {
-                m_GltfImport = new GltfImport();
+                m_GltfImport = new GltfImport(logger: new WarningLogger());
                 bool res = await m_GltfImport.Load(path);
+                ReportMissingFiles(path, res);
                 return res;
             }
             catch (Exception e)
@@ -37,6 +38,65 @@ namespace GLTFast
                 Debug.LogException(e);
                 return false;
             }
+        }
+
+        /// <summary>
+        /// The errors and warnings of glTFast (a buffer or texture that could not be read, an unsupported extension), in the log.
+        /// Its information messages are left out.
+        /// </summary>
+        class WarningLogger : Logging.ICodeLogger
+        {
+            public void Error(Logging.LogCode code, params string[] messages) { Debug.LogError("glTFast: " + Logging.LogMessages.GetFullMessage(code, messages)); }
+            public void Warning(Logging.LogCode code, params string[] messages) { Debug.LogWarning("glTFast: " + Logging.LogMessages.GetFullMessage(code, messages)); }
+            public void Info(Logging.LogCode code, params string[] messages) { }
+            public void Log(LogType logType, Logging.LogCode code, params string[] messages)
+            {
+                if (logType == LogType.Error || logType == LogType.Exception) Error(code, messages);
+                else if (logType == LogType.Warning) Warning(code, messages);
+            }
+            public void Error(string message) { Debug.LogError("glTFast: " + message); }
+            public void Warning(string message) { Debug.LogWarning("glTFast: " + message); }
+            public void Info(string message) { }
+        }
+
+        /// <summary>
+        /// Names the local files that the document refers to and that do not exist: buffers and images, which make the load fail,
+        /// and the MPEG_media sources, whose media pipeline cannot start without them (a media source given in the app may
+        /// replace them, so these are warnings).
+        /// </summary>
+        void ReportMissingFiles(Uri documentUri, bool loaded)
+        {
+            if (!documentUri.IsFile) return;
+            var root = m_GltfImport?.GetSourceRoot();
+            if (root == null) return;
+            int missing = 0;
+            void Check(string uri, string what, bool error)
+            {
+                if (string.IsNullOrEmpty(uri) || uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return;
+                Uri full;
+                try { full = new Uri(documentUri, uri); } catch { return; }
+                if (!full.IsFile) return;
+                string local = Uri.UnescapeDataString(full.LocalPath);
+                int fragment = local.IndexOf('#');
+                if (fragment >= 0) local = local.Substring(0, fragment);
+                if (System.IO.File.Exists(local)) return;
+                missing++;
+                string text = "glTF: missing file for " + what + ": " + uri + " (" + local + ")";
+                if (error) Debug.LogError(text); else Debug.LogWarning(text);
+            }
+            var buffers = root.Buffers;
+            if (buffers != null) for (int i = 0; i < buffers.Count; i++) Check(buffers[i].uri, "buffer " + i, true);
+            var images = root.Images;
+            if (images != null) for (int i = 0; i < images.Count; i++) Check(images[i].uri, "image " + i, true);
+            var media = root.Extensions?.MPEG_media?.media;
+            if (media != null)
+                for (int m = 0; m < media.Length; m++)
+                {
+                    var alternatives = media[m]?.alternatives;
+                    if (alternatives == null) continue;
+                    for (int a = 0; a < alternatives.Length; a++) Check(alternatives[a]?.uri, "MPEG_media " + m + " alternative " + a, false);
+                }
+            if (!loaded && missing == 0) Debug.LogError("glTF: " + documentUri + " did not load; every file it refers to exists, see the glTFast messages above");
         }
 
         public bool IsImplicitXrPassthrough()
