@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2023 MotionSpell
+ * Copyright (c) 2026 5G-MAG Association
  * Licensed under the License terms and conditions for use, reproduction,
  * and distribution of 5GMAG software (the “License”).
  * You may not use this file except in compliance with the License.

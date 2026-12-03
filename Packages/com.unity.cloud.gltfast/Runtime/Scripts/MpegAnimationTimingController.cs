@@ -1,3 +1,13 @@
+/*
+ * License: 5G-MAG Public License (v1.0)
+ * Author: Jordi J. Gimenez (5G-MAG)
+ * Copyright: (C) 2026 5G-MAG Association
+ *
+ * For full license terms please see the LICENSE file distributed with this
+ * program. If this file is missing then the license can be retrieved from
+ * https://www.5g-mag.com/license.
+ */
+
 // MPEG_animation_timing (ISO/IEC 23090-14:2024(E), 5.5.2 and 7.6): the samples of the timed
 // accessor control the state of the glTF animations. The sample layout is the glTFAnimationSample
 // of 7.6.3.2 (big-endian, as stored in the ISOBMFF sample). Samples are handled in order, once.

@@ -1,3 +1,13 @@
+/*
+ * License: 5G-MAG Public License (v1.0)
+ * Author: Jordi J. Gimenez (5G-MAG)
+ * Copyright: (C) 2026 5G-MAG Association
+ *
+ * For full license terms please see the LICENSE file distributed with this
+ * program. If this file is missing then the license can be retrieved from
+ * https://www.5g-mag.com/license.
+ */
+
 // Schema classes for MPEG_mesh_linking (5.3.2, Table 12) and MPEG_primitive_V3C (G.1.2, Tables 60 to 62).
 
 namespace GLTFast.Schema {

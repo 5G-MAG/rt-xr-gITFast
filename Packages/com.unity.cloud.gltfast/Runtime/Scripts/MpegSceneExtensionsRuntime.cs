@@ -1,3 +1,13 @@
+/*
+ * License: 5G-MAG Public License (v1.0)
+ * Author: Jordi J. Gimenez (5G-MAG)
+ * Copyright: (C) 2026 5G-MAG Association
+ *
+ * For full license terms please see the LICENSE file distributed with this
+ * program. If this file is missing then the license can be retrieved from
+ * https://www.5g-mag.com/license.
+ */
+
 // Instantiates the runtime behaviour of the MPEG extensions that have no counterpart in the base
 // glTF importer: MPEG_animation_timing, MPEG_scene_dynamic, MPEG_viewport_recommended,
 // MPEG_mesh_linking, MPEG_lights_punctual, MPEG_lights_texture_based, MPEG_node_avatar and

@@ -1,3 +1,13 @@
+/*
+ * License: 5G-MAG Public License (v1.0)
+ * Author: Jordi J. Gimenez (5G-MAG)
+ * Copyright: (C) 2026 5G-MAG Association
+ *
+ * For full license terms please see the LICENSE file distributed with this
+ * program. If this file is missing then the license can be retrieved from
+ * https://www.5g-mag.com/license.
+ */
+
 // MPEG_audio_spatial reverb units (ISO/IEC 23090-14:2024(E), 5.4.1.1 and 5.4.1.3, Tables 15 to 17).
 // A reverb unit is a late-reverberation processor configured by one reverb object: pre-delay (frequency independent),
 // RT60 and DSR for each listed frequency. Sources feed it through reverbFeed and reverbFeedGain; the feeds of all sources are mixed.

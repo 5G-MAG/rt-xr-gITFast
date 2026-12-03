@@ -1,3 +1,13 @@
+/*
+ * License: 5G-MAG Public License (v1.0)
+ * Author: Jordi J. Gimenez (5G-MAG)
+ * Copyright: (C) 2026 5G-MAG Association
+ *
+ * For full license terms please see the LICENSE file distributed with this
+ * program. If this file is missing then the license can be retrieved from
+ * https://www.5g-mag.com/license.
+ */
+
 // MPEG_mesh_linking (ISO/IEC 23090-14:2024(E), 5.3.2, 7.4, 7.5 and informative Annex E): a dependent
 // mesh is glued to the faces of a shadow mesh and follows the shadow mesh when that is animated.
 // MpegMeshLinkingMath holds the equations of Annex E. MpegMeshLinkingController reads the timed

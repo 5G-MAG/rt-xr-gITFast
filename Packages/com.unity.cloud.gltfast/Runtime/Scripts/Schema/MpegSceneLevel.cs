@@ -1,3 +1,13 @@
+/*
+ * License: 5G-MAG Public License (v1.0)
+ * Author: Jordi J. Gimenez (5G-MAG)
+ * Copyright: (C) 2026 5G-MAG Association
+ *
+ * For full license terms please see the LICENSE file distributed with this
+ * program. If this file is missing then the license can be retrieved from
+ * https://www.5g-mag.com/license.
+ */
+
 // Schema classes for scene level and camera level MPEG extensions of
 // ISO/IEC 23090-14:2024(E): MPEG_animation_timing (5.5.2), MPEG_scene_dynamic (5.2.4),
 // MPEG_viewport_recommended (5.5.1). A member that is absent from the JSON keeps its
