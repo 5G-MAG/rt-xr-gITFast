@@ -138,7 +138,7 @@ namespace GLTFast
 
         private void ExecuteNode(Schema.HapticActionNode node)
         {
-            if (node.actionLocation != 0xFFFFFFFFL)
+            if (node.actionLocation != HapticOutput.NoLocation && !UnityEngine.XR.XRSettings.isDeviceActive)
             {
                 LogOnce("ACTION_SET_HAPTIC: actionLocation 0x" + node.actionLocation.ToString("X8") + " is not applicable, a handheld vibrator has no body location.");
             }
@@ -160,7 +160,7 @@ namespace GLTFast
                 if (node.MaterialModalities != null && node.MaterialModalities.Length > 0)
                 {
                     LogOnce("ACTION_SET_HAPTIC node " + node.node + ": haptic material textures (MPEG_haptic_material) are not sampled; playing a default vibration.");
-                    Render(false);
+                    Render(false, node.actionLocation);
                 }
                 return;
             }
@@ -171,14 +171,14 @@ namespace GLTFast
                 {
                     case Schema.HapticControl.HAPTIC_PLAY:
                         LogOnce("ACTION_SET_HAPTIC: the haptic payload of haptic object " + node.hapticObject + " (ISO/IEC 23090-31) is not decoded; playing a default vibration.");
-                        Render(medias[i].loop);
+                        Render(medias[i].loop, node.actionLocation);
                         break;
                     case Schema.HapticControl.HAPTIC_PAUSE:
                         if (m_Rendering) HapticOutput.Pause(m_RenderingLoop);
                         m_Rendering = false;
                         break;
                     case Schema.HapticControl.HAPTIC_RESUME:
-                        if (HapticOutput.PausedLoop) Render(true);
+                        if (HapticOutput.PausedLoop) Render(true, node.actionLocation);
                         break;
                     case Schema.HapticControl.HAPTIC_STOP:
                         m_Rendering = false;
@@ -188,11 +188,11 @@ namespace GLTFast
             }
         }
 
-        private void Render(bool loop)
+        private void Render(bool loop, long actionLocation)
         {
             m_Rendering = true;
             m_RenderingLoop = loop;
-            HapticOutput.PlayDefault(loop);
+            HapticOutput.PlayDefault(loop, actionLocation);
         }
 
         private IEnumerator StartWithDelay(float _time)

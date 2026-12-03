@@ -6,9 +6,10 @@ using UnityEngine;
 namespace GLTFast
 {
     /// <summary>
-    /// Haptic output of this player: the vibrator of the handheld device (Android). The haptic media
-    /// format (HMPG, ISO/IEC 23090-31) is not decoded, so every rendering is a default pattern chosen
-    /// by this player, not a signal derived from the haptic data.
+    /// Haptic output of this player: the controllers of a headset when an XR device is active, else the
+    /// vibrator of the handheld device (Android). The haptic media format (HMPG, ISO/IEC 23090-31) is not
+    /// decoded, so every rendering is a default pattern chosen by this player, not a signal derived from
+    /// the haptic data.
     /// </summary>
     public static class HapticOutput
     {
@@ -16,13 +17,45 @@ namespace GLTFast
         public const long DefaultPulseMs = 200;
         /// <summary>Pause between two pulses of a looping rendering in milliseconds (a player choice).</summary>
         public const long DefaultLoopGapMs = 300;
+        /// <summary>Amplitude of the default controller pulse, 0 to 1 (a player choice).</summary>
+        public const float DefaultControllerAmplitude = 0.5f;
+
+        /// <summary>actionLocation when the haptic action node does not give one (Table 44 default).</summary>
+        public const long NoLocation = 0xFFFFFFFFL;
+        // Table 48 body locations that a hand-held controller renders
+        public const long BodyHandLeft = 0x00000800L;
+        public const long BodyHandRight = 0x00004000L;
 
         /// <summary>True while a looping rendering was stopped by HAPTIC_PAUSE and can be resumed.</summary>
         public static bool PausedLoop { get; private set; }
 
+        private static ControllerHapticLoop s_Loop;
+
         public static void PlayDefault(bool loop)
         {
+            PlayDefault(loop, NoLocation);
+        }
+
+        /// <summary>
+        /// Plays the default pattern. With an active XR device it goes to the controllers: the left one for BODY_HAND_LEFT,
+        /// the right one for BODY_HAND_RIGHT, both when the location names neither hand or is not given.
+        /// </summary>
+        public static void PlayDefault(bool loop, long actionLocation)
+        {
             PausedLoop = false;
+            if (UnityEngine.XR.XRSettings.isDeviceActive)
+            {
+                var nodes = ControllersFor(actionLocation);
+                if (PulseControllers(nodes))
+                {
+                    if (loop)
+                    {
+                        if (s_Loop == null) s_Loop = new GameObject("ControllerHapticLoop").AddComponent<ControllerHapticLoop>();
+                        s_Loop.Begin(nodes);
+                    }
+                    return;
+                }
+            }
 #if UNITY_ANDROID && !UNITY_EDITOR
             try
             {
@@ -58,10 +91,45 @@ namespace GLTFast
 #endif
         }
 
+        private static UnityEngine.XR.XRNode[] ControllersFor(long actionLocation)
+        {
+            bool left = actionLocation != NoLocation && (actionLocation & BodyHandLeft) != 0;
+            bool right = actionLocation != NoLocation && (actionLocation & BodyHandRight) != 0;
+            if (left && !right) return new[] { UnityEngine.XR.XRNode.LeftHand };
+            if (right && !left) return new[] { UnityEngine.XR.XRNode.RightHand };
+            return new[] { UnityEngine.XR.XRNode.LeftHand, UnityEngine.XR.XRNode.RightHand };
+        }
+
+        /// <summary>One default pulse on each controller; false when none of them can render an impulse.</summary>
+        internal static bool PulseControllers(UnityEngine.XR.XRNode[] nodes)
+        {
+            bool any = false;
+            foreach (var node in nodes)
+            {
+                var device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
+                UnityEngine.XR.HapticCapabilities caps;
+                if (!device.isValid || !device.TryGetHapticCapabilities(out caps) || !caps.supportsImpulse) continue;
+                any |= device.SendHapticImpulse(0u, DefaultControllerAmplitude, DefaultPulseMs / 1000f);
+            }
+            return any;
+        }
+
+        private static void StopControllers()
+        {
+            if (s_Loop != null) s_Loop.End();
+            if (!UnityEngine.XR.XRSettings.isDeviceActive) return;
+            foreach (var node in new[] { UnityEngine.XR.XRNode.LeftHand, UnityEngine.XR.XRNode.RightHand })
+            {
+                var device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
+                if (device.isValid) device.StopHaptics();
+            }
+        }
+
         /// <summary>Stops the vibration (also used as the washout of the vibrator).</summary>
         public static void Cancel()
         {
             PausedLoop = false;
+            StopControllers();
 #if UNITY_ANDROID && !UNITY_EDITOR
             try
             {
@@ -84,6 +152,37 @@ namespace GLTFast
         {
             Cancel();
             PausedLoop = wasLooping;
+        }
+    }
+
+    /// <summary>Repeats the default controller pulse of a looping rendering until it is cancelled.</summary>
+    internal class ControllerHapticLoop : MonoBehaviour
+    {
+        private UnityEngine.XR.XRNode[] m_Nodes;
+        private Coroutine m_Run;
+
+        public void Begin(UnityEngine.XR.XRNode[] nodes)
+        {
+            End();
+            m_Nodes = nodes;
+            m_Run = StartCoroutine(Run());
+        }
+
+        public void End()
+        {
+            if (m_Run != null) StopCoroutine(m_Run);
+            m_Run = null;
+        }
+
+        private IEnumerator Run()
+        {
+            var wait = new WaitForSecondsRealtime((HapticOutput.DefaultPulseMs + HapticOutput.DefaultLoopGapMs) / 1000f);
+            while (true)
+            {
+                // the first pulse was sent by PlayDefault
+                yield return wait;
+                HapticOutput.PulseControllers(m_Nodes);
+            }
         }
     }
 

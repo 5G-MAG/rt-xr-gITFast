@@ -72,6 +72,14 @@ namespace GLTFast {
                     string oldMime = m.alternatives != null && m.alternatives.Length > 0 ? m.alternatives[0].mimeType : null;
                     m.alternatives = new[] { new Schema.MediaAlternative { uri = over, mimeType = MimeFor(over, oldMime) } };
                 }
+                if (IsHapticOnly(m))
+                {
+                    // the haptic payload (ISO/IEC 23090-31) is not decoded: ACTION_SET_HAPTIC and HapticMediaStarter play a
+                    // default pattern, so the media access function is not asked to open it
+                    Debug.Log("MPEG_media " + c + " (" + m.name + "): haptic media, no media pipeline");
+                    VirtualSceneGraph.AssignMediaPlayerToIndex(null, c);
+                    continue;
+                }
                 MediaPlayer mp = MediaPlayer.Create(m, configs[c]);
                 if (mp == null)
                 {
@@ -79,6 +87,17 @@ namespace GLTFast {
                 }
                 VirtualSceneGraph.AssignMediaPlayerToIndex(mp, c);
             }
+        }
+
+        // every alternative is haptic media (mimeType haptics/..., RFC 9695)
+        static bool IsHapticOnly(Schema.Media m)
+        {
+            if (m.alternatives == null || m.alternatives.Length == 0) return false;
+            foreach (var a in m.alternatives)
+            {
+                if (a.mimeType == null || !a.mimeType.Trim().StartsWith("haptics/", StringComparison.OrdinalIgnoreCase)) return false;
+            }
+            return true;
         }
 
         public static List<MediaPipelineConfig> GetMediaPipelineConfigs(Schema.Root root)
