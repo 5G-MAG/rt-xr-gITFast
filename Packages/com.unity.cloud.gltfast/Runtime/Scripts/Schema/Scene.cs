@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2023 Unity Technologies and the glTFast authors
 // SPDX-License-Identifier: Apache-2.0
+// Modified by MotionSpell and 5G-MAG for the MPEG-I Scene Description extensions (ISO/IEC 23090-14).
 
 namespace GLTFast.Schema
 {
