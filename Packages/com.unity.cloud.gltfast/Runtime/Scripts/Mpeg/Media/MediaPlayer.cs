@@ -370,7 +370,6 @@ namespace GLTFast {
                 Debug.LogWarning("MPEG_media endTimeOffset is not supported: the media plays up to the end of the source.");
             }
             mediaLoop = media.loop;
-            isStream = IsStreamedMedia(media);
             if (media.autoplay)
             {
                 // "When present and set to True, startTime shall not be present or shall be ignored by the client."
@@ -393,32 +392,17 @@ namespace GLTFast {
             startScheduled = mediaStartTime >= 0;
         }
 
-        // DASH or HLS: a stream, which may be live. Other sources (local files, a file over HTTP) can start at any time.
-        private bool isStream;
-        public bool IsStream { get { return isStream; } }
-
-        /// <summary>True when an alternative of the media is a DASH manifest or an HLS playlist (by MIME type or file extension).</summary>
-        public static bool IsStreamedMedia(Media media)
+        // An AR scene is presented (clause 4.3, T0) when its content is shown. Until then no media starts and the scene time of the
+        // media does not run, whatever the source (file, DASH, HLS): the audio sources sit under the anchored content, so a media
+        // that started earlier would be heard, and seen, out of step with the others once the content is placed.
+        public static bool WaitsForContentShown(bool awaitContentShown, bool contentShown)
         {
-            if (media == null || media.alternatives == null) return false;
-            foreach (var a in media.alternatives)
-            {
-                if (a == null) continue;
-                string type = (a.mimeType ?? "").Split(';')[0].Trim().ToLowerInvariant();
-                if (type == "application/dash+xml" || type == "application/vnd.apple.mpegurl" || type == "application/x-mpegurl" || type == "audio/mpegurl")
-                    return true;
-                string path = (a.uri ?? "").Split('?', '#')[0].ToLowerInvariant();
-                if (path.EndsWith(".mpd") || path.EndsWith(".m3u8"))
-                    return true;
-            }
-            return false;
+            return awaitContentShown && !contentShown;
         }
 
-        // An AR scene is presented (clause 4.3, T0) when its content is shown. Media from files wait for that moment, so that the
-        // media of the scene start together; a stream starts at once, since a live stream started late delivers no picture.
         private bool WaitsForContent
         {
-            get { return AwaitContentShown && !ContentShown && !isStream; }
+            get { return WaitsForContentShown(AwaitContentShown, ContentShown); }
         }
 
         // true when the pipeline is ready to start fetching (a failed pipeline does not hold back its autoplayGroup)
@@ -1010,7 +994,10 @@ namespace GLTFast {
             {
                 return;
             }
-            sceneTime += Time.deltaTime;
+            if (!WaitsForContent)
+            {
+                sceneTime += Time.deltaTime;
+            }
             WarnOutputRateChange();
             if (startScheduled && !started && sceneTime >= mediaStartTime)
             {
