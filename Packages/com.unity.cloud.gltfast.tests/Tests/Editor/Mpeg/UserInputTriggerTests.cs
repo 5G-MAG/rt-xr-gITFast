@@ -61,5 +61,30 @@ namespace GLTFast.Mpeg.Editor.Tests
         {
             Assert.IsFalse(UserInputSceneTrigger.RayHitsTargets(new Ray(Vector3.zero, Vector3.forward), null));
         }
+
+        [Test]
+        public void ATapBetweenTwoPhysicsStepsMeetsTheNextStepOnly()
+        {
+            var press = new PressLatch();
+            Assert.IsFalse(press.Read(true, 1.00f), "no tap yet");
+            press.Press();                                   // pressed and released in a frame without a physics step
+            Assert.IsTrue(press.Read(false, 1.00f), "held for readers outside the physics step");
+            Assert.IsTrue(press.Read(true, 1.02f), "first behaviour of the next step");
+            Assert.IsTrue(press.Read(true, 1.02f), "second behaviour of the same step");
+            Assert.IsFalse(press.Read(true, 1.04f), "the step after");
+            Assert.IsFalse(press.Read(false, 1.04f), "consumed");
+        }
+
+        [Test]
+        public void EachTapIsSeenOnce()
+        {
+            var press = new PressLatch();
+            press.Press();
+            press.Press();                                   // two taps before the step count as one press
+            Assert.IsTrue(press.Read(true, 2.00f));
+            Assert.IsFalse(press.Read(true, 2.02f));
+            press.Press();
+            Assert.IsTrue(press.Read(true, 2.04f));
+        }
     }
 }

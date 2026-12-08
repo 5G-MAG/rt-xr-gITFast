@@ -30,8 +30,8 @@ namespace GLTFast
         private bool m_IsPerformed;
         // a press of a pointer (mouse, touch, pen): it meets the trigger only when it is on one of the trigger's nodes
         private bool m_IsPointerPress;
-        // the frame of the last press: a tap can start and end within one frame, before the behaviours read the trigger
-        private int m_PerformedFrame = -1;
+        // a tap can start and end between two physics steps, in which the behaviours read the trigger: it is held until then
+        private readonly PressLatch m_Press = new PressLatch();
         private List<UserInputNodeTrigger> m_NodeTriggers = new List<UserInputNodeTrigger>();
 
 
@@ -68,7 +68,7 @@ namespace GLTFast
             }
             if (m_IsPerformed)
             {
-                m_PerformedFrame = Time.frameCount;
+                m_Press.Press();
                 if (MpegDiagnostics.Enabled) Debug.Log("XRTEST user input " + m_InputAction.name + " performed");
             }
         }
@@ -136,7 +136,7 @@ namespace GLTFast
 
         public bool MeetConditions()
         {
-            return m_IsPerformed || m_PerformedFrame == Time.frameCount;
+            return m_IsPerformed || m_Press.Read(Time.inFixedTimeStep, Time.fixedTime);
         }
 
         public void Init(Trigger trigger)
@@ -285,6 +285,39 @@ namespace GLTFast
             }
             if (control == null) throw new ArgumentException("No input binding for '" + description + "'");
             return "<XRController>" + hand + "/" + control;
+        }
+    }
+
+    /// <summary>
+    /// A press that can begin and end between two physics steps. The behaviours read their triggers in FixedUpdate, which
+    /// runs at its own rate and before the input of a frame is processed, so a tap is held until the first physics step
+    /// after it: every read in that step sees it, and the reads of later steps do not.
+    /// </summary>
+    public sealed class PressLatch
+    {
+        private bool m_Pending;
+        private float m_StepTime = float.NaN;
+
+        public void Press()
+        {
+            m_Pending = true;
+        }
+
+        /// <param name="inFixedStep">Time.inFixedTimeStep of the reader.</param>
+        /// <param name="fixedTime">Time.fixedTime of the reader, which identifies the physics step.</param>
+        public bool Read(bool inFixedStep, float fixedTime)
+        {
+            if (!inFixedStep)
+            {
+                return m_Pending;
+            }
+            if (m_Pending)
+            {
+                m_Pending = false;
+                m_StepTime = fixedTime;
+                return true;
+            }
+            return m_StepTime == fixedTime;
         }
     }
 }
