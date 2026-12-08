@@ -370,6 +370,7 @@ namespace GLTFast {
                 Debug.LogWarning("MPEG_media endTimeOffset is not supported: the media plays up to the end of the source.");
             }
             mediaLoop = media.loop;
+            isStream = IsStreamedMedia(media);
             if (media.autoplay)
             {
                 // "When present and set to True, startTime shall not be present or shall be ignored by the client."
@@ -390,6 +391,34 @@ namespace GLTFast {
                 }
             }
             startScheduled = mediaStartTime >= 0;
+        }
+
+        // DASH or HLS: a stream, which may be live. Other sources (local files, a file over HTTP) can start at any time.
+        private bool isStream;
+        public bool IsStream { get { return isStream; } }
+
+        /// <summary>True when an alternative of the media is a DASH manifest or an HLS playlist (by MIME type or file extension).</summary>
+        public static bool IsStreamedMedia(Media media)
+        {
+            if (media == null || media.alternatives == null) return false;
+            foreach (var a in media.alternatives)
+            {
+                if (a == null) continue;
+                string type = (a.mimeType ?? "").Split(';')[0].Trim().ToLowerInvariant();
+                if (type == "application/dash+xml" || type == "application/vnd.apple.mpegurl" || type == "application/x-mpegurl" || type == "audio/mpegurl")
+                    return true;
+                string path = (a.uri ?? "").Split('?', '#')[0].ToLowerInvariant();
+                if (path.EndsWith(".mpd") || path.EndsWith(".m3u8"))
+                    return true;
+            }
+            return false;
+        }
+
+        // An AR scene is presented (clause 4.3, T0) when its content is shown. Media from files wait for that moment, so that the
+        // media of the scene start together; a stream starts at once, since a live stream started late delivers no picture.
+        private bool WaitsForContent
+        {
+            get { return AwaitContentShown && !ContentShown && !isStream; }
         }
 
         // true when the pipeline is ready to start fetching (a failed pipeline does not hold back its autoplayGroup)
@@ -419,7 +448,7 @@ namespace GLTFast {
             }
             foreach (MediaPlayer mp in players)
             {
-                if (mp == null || !mp.autoPlay || mp.pipeline == null)
+                if (mp == null || !mp.autoPlay || mp.pipeline == null || mp.WaitsForContent)
                 {
                     continue;
                 }
@@ -431,7 +460,7 @@ namespace GLTFast {
                 bool groupReady = true;
                 foreach (MediaPlayer other in players)
                 {
-                    if (other != null && other.autoPlay && other.mediaAutoplayGroup == mp.mediaAutoplayGroup && !other.IsReadyToPlay)
+                    if (other != null && other.autoPlay && other.mediaAutoplayGroup == mp.mediaAutoplayGroup && (!other.IsReadyToPlay || other.WaitsForContent))
                     {
                         groupReady = false;
                     }
