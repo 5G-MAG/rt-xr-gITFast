@@ -198,7 +198,75 @@ namespace GLTFast {
 
             // the pixel format of a texture is not an attribute: it is BufferInfo.outputMedia.format (see MediaPlayer.GetBufferInfo)
 
+            MapTimedMetadataAccessors(root, map);
             return map;
+        }
+
+        /// <summary>
+        /// Accessors that the scene extensions read as timed metadata get ATTRIB_METADATA, so that the media pipeline sets
+        /// up a metadata decoder for their buffer. This is decided from the document: the media players are created
+        /// (ProcessMpegMediaExtensions) before the scene extensions register their accessors with MpegTimedAccessors.Want.
+        /// </summary>
+        static void MapTimedMetadataAccessors(Schema.Root root, Dictionary<int, maf.AttributeType> map)
+        {
+            void Metadata(int accessor)
+            {
+                if (accessor >= 0) map[accessor] = maf.AttributeType.ATTRIB_METADATA;
+            }
+
+            if (root.scenes != null)
+            {
+                foreach (var scene in root.scenes)
+                {
+                    var ext = scene?.extensions;
+                    if (ext == null) continue;
+                    // 5.5.2
+                    if (ext.MPEG_animation_timing != null) Metadata(ext.MPEG_animation_timing.accessor);
+                    // 5.5.1
+                    if (ext.MPEG_viewport_recommended != null)
+                    {
+                        foreach (var v in ext.MPEG_viewport_recommended.GetViewports())
+                        {
+                            Metadata(v.translation);
+                            Metadata(v.rotation);
+                            Metadata(v.parameters);
+                        }
+                    }
+                }
+            }
+            // 5.3.2
+            if (root.meshes != null)
+            {
+                foreach (var mesh in root.meshes)
+                {
+                    var link = mesh?.extensions?.MPEG_mesh_linking;
+                    if (link == null) continue;
+                    Metadata(link.correspondence);
+                    Metadata(link.pose);
+                    Metadata(link.weights);
+                }
+            }
+            var rootExt = root.Extensions;
+            // 8.4.2.2
+            var punctual = rootExt?.MPEG_lights_punctual;
+            if (punctual != null)
+            {
+                Metadata(punctual.color_accessor);
+                Metadata(punctual.intensity_accessor);
+                Metadata(punctual.range_accessor);
+            }
+            // 8.4.2.1
+            var textureBased = rootExt?.MPEG_lights_texture_based?.lights;
+            if (textureBased != null)
+            {
+                foreach (var light in textureBased)
+                {
+                    if (light == null) continue;
+                    Metadata(light.intensityAccessor);
+                    Metadata(light.rotationAccessor);
+                    Metadata(light.irradianceAccessor);
+                }
+            }
         }
 
         public static MediaPipelineConfig GetMediaPipelineConfig(Schema.Root root, int mediaIndex, Dictionary<int, maf.AttributeType> accessorAttribTypeMap)
