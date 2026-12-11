@@ -27,14 +27,14 @@ namespace GLTFast {
         /// content only, so every nature lights that content; the value is kept for applications.</summary>
         public string Nature { get; private set; }
 
-        MpegLightsPunctual m_Ext;
+        MpegLightPunctual m_Ext;
         Light m_Light;
         float m_IntensityScale = 1f;
         bool m_Color;
         bool m_Intensity;
         bool m_Range;
 
-        public void Init(MpegSceneContext context, MpegLightsPunctual ext, LightPunctual source, Light light) {
+        public void Init(MpegSceneContext context, MpegLightPunctual ext, LightPunctual source, Light light) {
             m_Ext = ext;
             m_Light = light;
             Nature = ext.nature;

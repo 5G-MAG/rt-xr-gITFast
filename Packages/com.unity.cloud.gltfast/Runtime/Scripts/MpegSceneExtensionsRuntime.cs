@@ -229,19 +229,21 @@ namespace GLTFast {
         // 8.4.2.2, 8.4.3
         static void SetUpPunctualLights(MpegSceneContext context) {
             var root = context.Root;
-            var ext = root.extensions != null ? root.extensions.MPEG_lights_punctual : null;
-            if (ext == null || ext.light < 0) return;
+            var fileExt = root.extensions != null ? root.extensions.MPEG_lights_punctual : null;
+            if (fileExt == null) return;
             var khr = root.extensions.KHR_lights_punctual;
-            if (khr == null || khr.lights == null || ext.light >= khr.lights.Length) {
-                MpegWarn.Once("lights_punctual/index", "MPEG_lights_punctual: light " + ext.light + " is not an item of KHR_lights_punctual");
-                return;
-            }
-            foreach (int n in context.NodeIndices) {
-                var node = root.nodes[n];
-                if (node.extensions == null || node.extensions.KHR_lights_punctual == null || node.extensions.KHR_lights_punctual.light != ext.light) continue;
-                var light = context.NodeObjects[n].GetComponentInChildren<Light>(true);
-                if (light == null) continue;
-                context.NewObject("MPEG_lights_punctual " + n).AddComponent<MpegPunctualLightController>().Init(context, ext, khr.lights[ext.light], light);
+            foreach (var ext in fileExt.GetLights()) {
+                if (khr == null || khr.lights == null || ext.light >= khr.lights.Length) {
+                    MpegWarn.Once("lights_punctual/index/" + ext.light, "MPEG_lights_punctual: light " + ext.light + " is not an item of KHR_lights_punctual");
+                    continue;
+                }
+                foreach (int n in context.NodeIndices) {
+                    var node = root.nodes[n];
+                    if (node.extensions == null || node.extensions.KHR_lights_punctual == null || node.extensions.KHR_lights_punctual.light != ext.light) continue;
+                    var light = context.NodeObjects[n].GetComponentInChildren<Light>(true);
+                    if (light == null) continue;
+                    context.NewObject("MPEG_lights_punctual " + ext.light + " " + n).AddComponent<MpegPunctualLightController>().Init(context, ext, khr.lights[ext.light], light);
+                }
             }
         }
 
