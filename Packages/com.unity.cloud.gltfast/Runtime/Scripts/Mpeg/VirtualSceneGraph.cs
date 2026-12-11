@@ -77,6 +77,20 @@ namespace GLTFast
             m_NodeGameObject.Add(nodeIndex, node, item);
         }
 
+        /// <summary>
+        /// Replaces the node to game object map: node index to the game object that represents it. Used after a scene
+        /// update (MPEG_scene_dynamic) adds, removes or renumbers nodes, so that lookups by node index or by game object
+        /// reflect the live scene. Game objects of removed nodes are dropped from the map.
+        /// </summary>
+        public static void ReplaceNodeGameObjects(IEnumerable<KeyValuePair<int, GameObject>> nodes)
+        {
+            m_NodeGameObject.ClearAll();
+            foreach (var kv in nodes)
+            {
+                if (kv.Value != null) m_NodeGameObject.Add(kv.Key, kv.Key, kv.Value);
+            }
+        }
+
         public static Schema.Node GetNodeFromNodeIndex(int node)
         {
             return root.nodes[node];

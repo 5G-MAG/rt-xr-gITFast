@@ -1168,6 +1168,9 @@ namespace GLTFast {
                 m_Context.NodeObjects[i] = slots[i];
                 m_Context.NodeIndices.Add(i);
             }
+            // the node map of VirtualSceneGraph follows the live scene: added nodes are found by index, removed ones are
+            // no longer returned, renumbered ones are found under their new index
+            VirtualSceneGraph.ReplaceNodeGameObjects(m_Context.NodeObjects);
 
             if (limit) {
                 MpegWarn.Once("scene_dynamic/nodeparts",
