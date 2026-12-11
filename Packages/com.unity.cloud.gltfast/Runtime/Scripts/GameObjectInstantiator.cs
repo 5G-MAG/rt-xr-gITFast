@@ -117,6 +117,9 @@ namespace GLTFast
                 sceneGameObject.layer = m_Settings.Layer;
             }
             SceneTransform = sceneGameObject.transform;
+            // the MPEG scene extensions (MpegSceneExtensionsRuntime, haptics, 2D markers) find the scene and its
+            // legacy Animation component through VirtualSceneGraph
+            VirtualSceneGraph.AssignSceneTransform(SceneTransform);
             Profiler.EndSample();
         }
 
