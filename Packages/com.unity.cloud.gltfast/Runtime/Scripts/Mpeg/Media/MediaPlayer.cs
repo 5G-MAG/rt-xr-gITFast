@@ -392,6 +392,19 @@ namespace GLTFast {
             startScheduled = mediaStartTime >= 0;
         }
 
+        // An AR scene is presented (clause 4.3, T0) when its content is shown. Until then no media starts and the scene time of the
+        // media does not run, whatever the source (file, DASH, HLS): the audio sources sit under the anchored content, so a media
+        // that started earlier would be heard, and seen, out of step with the others once the content is placed.
+        public static bool WaitsForContentShown(bool awaitContentShown, bool contentShown)
+        {
+            return awaitContentShown && !contentShown;
+        }
+
+        private bool WaitsForContent
+        {
+            get { return WaitsForContentShown(AwaitContentShown, ContentShown); }
+        }
+
         // true when the pipeline is ready to start fetching (a failed pipeline does not hold back its autoplayGroup)
         private bool IsReadyToPlay
         {
@@ -419,7 +432,7 @@ namespace GLTFast {
             }
             foreach (MediaPlayer mp in players)
             {
-                if (mp == null || !mp.autoPlay || mp.pipeline == null)
+                if (mp == null || !mp.autoPlay || mp.pipeline == null || mp.WaitsForContent)
                 {
                     continue;
                 }
@@ -431,7 +444,7 @@ namespace GLTFast {
                 bool groupReady = true;
                 foreach (MediaPlayer other in players)
                 {
-                    if (other != null && other.autoPlay && other.mediaAutoplayGroup == mp.mediaAutoplayGroup && !other.IsReadyToPlay)
+                    if (other != null && other.autoPlay && other.mediaAutoplayGroup == mp.mediaAutoplayGroup && (!other.IsReadyToPlay || other.WaitsForContent))
                     {
                         groupReady = false;
                     }
@@ -981,7 +994,10 @@ namespace GLTFast {
             {
                 return;
             }
-            sceneTime += Time.deltaTime;
+            if (!WaitsForContent)
+            {
+                sceneTime += Time.deltaTime;
+            }
             WarnOutputRateChange();
             if (startScheduled && !started && sceneTime >= mediaStartTime)
             {

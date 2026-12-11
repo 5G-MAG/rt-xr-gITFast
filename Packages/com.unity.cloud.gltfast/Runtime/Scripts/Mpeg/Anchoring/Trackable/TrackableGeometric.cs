@@ -26,7 +26,11 @@ namespace GLTFast
     /// Trackable defined as geometric horizontal or vertical plane 
     /// </summary>
     /// 
-    public class TrackableGeometric : MonoBehaviour, IMpegTrackable, IPlaceableTrackable
+    // IPlaceableTrackable and its AR Foundation types exist only in Android builds (AnchorPlacement.cs)
+    public class TrackableGeometric : MonoBehaviour, IMpegTrackable
+#if UNITY_ANDROID
+        , IPlaceableTrackable
+#endif
     {
 #if UNITY_ANDROID
         private ARPlaneManager m_ArPlaneManager;

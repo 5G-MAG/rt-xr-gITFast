@@ -24,7 +24,11 @@ namespace GLTFast
     /// <summary>
     /// Trackable defined as floor plane 
     /// </summary>
-    public class TrackableFloor : MonoBehaviour, IMpegTrackable, IPlaceableTrackable
+    // IPlaceableTrackable and its AR Foundation types exist only in Android builds (AnchorPlacement.cs)
+    public class TrackableFloor : MonoBehaviour, IMpegTrackable
+#if UNITY_ANDROID
+        , IPlaceableTrackable
+#endif
     {
 #if UNITY_ANDROID
         private ARPlaneManager m_ArPlaneManager = null;

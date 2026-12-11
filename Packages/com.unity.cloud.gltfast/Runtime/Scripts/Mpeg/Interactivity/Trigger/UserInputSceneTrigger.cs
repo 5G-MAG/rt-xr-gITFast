@@ -28,6 +28,10 @@ namespace GLTFast
         private InputAction m_InputAction;
         private GameObject[] m_Targets;
         private bool m_IsPerformed;
+        // a press of a pointer (mouse, touch, pen): it meets the trigger only when it is on one of the trigger's nodes
+        private bool m_IsPointerPress;
+        // a tap can start and end between two physics steps, in which the behaviours read the trigger: it is held until then
+        private readonly PressLatch m_Press = new PressLatch();
         private List<UserInputNodeTrigger> m_NodeTriggers = new List<UserInputNodeTrigger>();
 
 
@@ -43,6 +47,13 @@ namespace GLTFast
         private void OnInputPerformed(InputAction.CallbackContext context)
         {
             m_IsPerformed = true;
+            // Table 33, nodes: the nodes the user input is about. A pointer press elsewhere on the screen does not meet the trigger.
+            if (m_IsPointerPress && m_Targets != null && m_Targets.Length > 0 && !PointerOnTargets())
+            {
+                m_IsPerformed = false;
+                if (MpegDiagnostics.Enabled) Debug.Log("XRTEST user input " + m_InputAction.name + " pressed off its nodes" + DescribeMiss());
+                return;
+            }
             if(m_NodeTriggers.Count > 0)
             {
                 for (int i = 0; i < m_NodeTriggers.Count; i++) 
@@ -55,11 +66,77 @@ namespace GLTFast
                     }
                 }
             }
+            if (m_IsPerformed)
+            {
+                m_Press.Press();
+                if (MpegDiagnostics.Enabled) Debug.Log("XRTEST user input " + m_InputAction.name + " performed");
+            }
+        }
+
+        // whether the ray from the camera through the pointer meets the bounds of a renderer of one of the trigger's nodes
+        private bool PointerOnTargets()
+        {
+            var cam = ViewCamera();
+            var pointer = Pointer.current;
+            if (cam == null || pointer == null)
+            {
+                return true;
+            }
+            return RayHitsTargets(cam.ScreenPointToRay(pointer.position.ReadValue()), m_Targets);
+        }
+
+        // for the test log: the camera, the pointer and where the trigger's nodes are on the screen
+        private string DescribeMiss()
+        {
+            var cam = ViewCamera();
+            var pointer = Pointer.current;
+            if (cam == null || pointer == null) return "";
+            string s = " camera=" + cam.name + " pointer=" + pointer.position.ReadValue().ToString("0");
+            foreach (var target in m_Targets)
+            {
+                if (target == null) continue;
+                var r = target.GetComponentInChildren<Renderer>();
+                if (r == null) { s += " " + target.name + "=no renderer"; continue; }
+                Vector3 p = cam.WorldToScreenPoint(r.bounds.center);
+                s += " " + target.name + "=" + (p.z > 0 ? ((Vector2)p).ToString("0") : "behind");
+            }
+            return s;
+        }
+
+        // the camera that draws the view: the main camera when it is enabled, else the enabled camera drawn last
+        private static UnityEngine.Camera ViewCamera()
+        {
+            var main = UnityEngine.Camera.main;
+            if (main != null && main.isActiveAndEnabled) return main;
+            UnityEngine.Camera best = null;
+            foreach (var c in UnityEngine.Camera.allCameras)
+            {
+                if (c.targetTexture == null && (best == null || c.depth >= best.depth)) best = c;
+            }
+            return best;
+        }
+
+        /// <summary>Whether the ray meets the bounds of an enabled renderer of one of the targets or of their children.</summary>
+        public static bool RayHitsTargets(Ray ray, GameObject[] targets)
+        {
+            if (targets == null) return false;
+            foreach (var target in targets)
+            {
+                if (target == null) continue;
+                foreach (var r in target.GetComponentsInChildren<Renderer>())
+                {
+                    if (r.enabled && r.bounds.IntersectRay(ray))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         public bool MeetConditions()
         {
-            return m_IsPerformed;
+            return m_IsPerformed || m_Press.Read(Time.inFixedTimeStep, Time.fixedTime);
         }
 
         public void Init(Trigger trigger)
@@ -68,6 +145,7 @@ namespace GLTFast
             try
             {
                 string binding = GetBindingFromUserInputDescription(trigger.userInputDescription);
+                m_IsPointerPress = binding == "<Pointer>/press" || binding == "<Touchscreen>/primaryTouch/press";
                 m_InputAction = new InputAction(trigger.userInputDescription, binding: binding);
                 m_InputAction.performed += OnInputPerformed;
                 m_InputAction.canceled += OnInputCanceled;
@@ -122,7 +200,10 @@ namespace GLTFast
             switch (first)
             {
                 case "mouse":
-                    return "<Mouse>/" + (rest.Length > 0 ? rest : "leftButton");
+                    // the left button is the press of any pointer, so that a scene made for a mouse also answers a touch
+                    if (rest.Length == 0 || rest.ToLowerInvariant() == "leftbutton" || rest.ToLowerInvariant() == "press")
+                        return "<Pointer>/press";
+                    return "<Mouse>/" + rest;
 
                 case "keyboard":
                     return "<Keyboard>/" + (rest.Length > 0 ? rest : "anyKey");
@@ -204,6 +285,39 @@ namespace GLTFast
             }
             if (control == null) throw new ArgumentException("No input binding for '" + description + "'");
             return "<XRController>" + hand + "/" + control;
+        }
+    }
+
+    /// <summary>
+    /// A press that can begin and end between two physics steps. The behaviours read their triggers in FixedUpdate, which
+    /// runs at its own rate and before the input of a frame is processed, so a tap is held until the first physics step
+    /// after it: every read in that step sees it, and the reads of later steps do not.
+    /// </summary>
+    public sealed class PressLatch
+    {
+        private bool m_Pending;
+        private float m_StepTime = float.NaN;
+
+        public void Press()
+        {
+            m_Pending = true;
+        }
+
+        /// <param name="inFixedStep">Time.inFixedTimeStep of the reader.</param>
+        /// <param name="fixedTime">Time.fixedTime of the reader, which identifies the physics step.</param>
+        public bool Read(bool inFixedStep, float fixedTime)
+        {
+            if (!inFixedStep)
+            {
+                return m_Pending;
+            }
+            if (m_Pending)
+            {
+                m_Pending = false;
+                m_StepTime = fixedTime;
+                return true;
+            }
+            return m_StepTime == fixedTime;
         }
     }
 }
