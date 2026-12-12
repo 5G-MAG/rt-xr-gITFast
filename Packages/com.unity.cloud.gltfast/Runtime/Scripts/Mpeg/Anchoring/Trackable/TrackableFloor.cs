@@ -104,6 +104,8 @@ namespace GLTFast
                 m_HeadsetFloor = new GameObject("MpegHeadsetFloor").transform;
                 m_HeadsetFloor.SetParent(ARUtilities.HeadsetTrackingSpace, false);
                 m_HeadsetFloor.localRotation = ARUtilities.GltfViewTurn;
+                // the application can place the floor frame as it places a floor on a phone (AnchorPlacement.TryPlacePose)
+                AnchorPlacement.Register(this);
                 Debug.Log("TrackableFloor: headset, the floor is the origin of the tracking space");
                 return;
             }
@@ -503,6 +505,16 @@ namespace GLTFast
 
         public bool PlaceAtPose(Pose pose, bool onWall)
         {
+            if (m_HeadsetFloor != null)
+            {
+                // a headset has no plane to anchor to: the floor frame moves to the spot and turns to face the viewer, as a floor
+                // placed on a phone does (the frame starts at the origin of the tracking space)
+                if (onWall && !AnchorPlacement.PlaceOnAnySurface) return false;
+                var camera = UnityEngine.Camera.main;
+                Vector3 view = camera != null ? camera.transform.position : pose.position + pose.up;
+                m_HeadsetFloor.SetPositionAndRotation(pose.position, AnchorPlacement.UserRotationFromNormal(pose.up, onWall, pose.position, view));
+                return true;
+            }
             // TRACKABLE_FLOOR: a wall is not the floor, unless the user is allowed any surface
             if (m_AnchorManager == null || (onWall && !AnchorPlacement.PlaceOnAnySurface))
             {
