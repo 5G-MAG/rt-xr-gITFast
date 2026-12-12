@@ -54,6 +54,10 @@ namespace GLTFast
         private Dictionary<GameObject, Vector3> m_OriginalPositions = new Dictionary<GameObject, Vector3>();
         private Dictionary<GameObject, Quaternion> m_OriginalRotations = new Dictionary<GameObject, Quaternion>();
         private Dictionary<GameObject, Vector3> m_OriginalScales = new Dictionary<GameObject, Vector3>();
+        // On a headset there is no plane detection: a horizontal plane is the floor of the tracking space, and the application places
+        // it like a floor on a phone (AnchorPlacement.TryPlacePose). The attached nodes keep their glTF transform relative to this frame.
+        private Transform m_HeadsetFrame;
+        private Quaternion m_HeadsetFacing = Quaternion.identity;
         private Vector3 m_RequiredSpaceToCheck = Vector3.zero;
         private bool m_RequiredSpaceOk = false;
         private bool m_RequiredAnchoring = false;
@@ -98,6 +102,17 @@ namespace GLTFast
 
         public void Init()
         {
+            if (m_HeadsetFrame != null) return;
+            if (ARUtilities.UseHeadsetTrackingSpace && m_Geoconstraint == Trackable.GeometricConstraint.HORIZONTAL_PLANE)
+            {
+                m_HeadsetFrame = new GameObject("MpegHeadsetPlane").transform;
+                m_HeadsetFrame.SetParent(ARUtilities.HeadsetTrackingSpace, false);
+                m_HeadsetFrame.localRotation = ARUtilities.GltfViewTurn;
+                m_HeadsetFacing = m_HeadsetFrame.rotation;
+                AnchorPlacement.Register(this);
+                Debug.Log("TrackableGeometric: headset, the horizontal plane is the floor of the tracking space");
+                return;
+            }
             if (!EnsureConfiguration())
             {
                 throw new System.Exception("Can't start TrackableGeometric. Something went wrong in the configuration");
@@ -196,7 +211,7 @@ namespace GLTFast
             return p.alignment == PlaneAlignment.Vertical;
         }
 
-        public bool AwaitingPlacement { get { return m_Anchor == null && !m_AnchorPending; } }
+        public bool AwaitingPlacement { get { return m_HeadsetFrame == null && m_Anchor == null && !m_AnchorPending; } }
 
         public PlacementSurface Surface
         {
@@ -207,7 +222,7 @@ namespace GLTFast
 
         public bool PlaceAt(ARPlane plane, Pose pose)
         {
-            if (plane == null || !(AnchorPlacement.PlaceOnAnySurface ? AnchorPlacement.IsUserSurface(plane) : IsCandidate(plane)))
+            if (m_HeadsetFrame != null || plane == null || !(AnchorPlacement.PlaceOnAnySurface ? AnchorPlacement.IsUserSurface(plane) : IsCandidate(plane)))
             {
                 return false;
             }
@@ -233,6 +248,13 @@ namespace GLTFast
 
         public bool PlaceAtPose(Pose pose, bool onWall)
         {
+            if (m_HeadsetFrame != null)
+            {
+                // a headset has no plane to anchor to: the frame moves to the spot and faces the viewer, as on a phone
+                if (onWall != (Surface == PlacementSurface.Vertical) && !AnchorPlacement.PlaceOnAnySurface) return false;
+                m_HeadsetFacing = AnchorPlacement.PlaceHeadsetFrame(m_HeadsetFrame, pose, onWall, m_UserScale, m_UserYaw);
+                return true;
+            }
             // geometricConstraint: a horizontal plane trackable does not go on a wall, nor a vertical one on the floor,
             // unless the user is allowed any surface
             if (m_AnchorManager == null || (onWall != (Surface == PlacementSurface.Vertical) && !AnchorPlacement.PlaceOnAnySurface))
@@ -287,6 +309,11 @@ namespace GLTFast
         {
             m_UserScale = scale;
             m_UserYaw = yawDegrees;
+            if (m_HeadsetFrame != null)
+            {
+                AnchorPlacement.TurnHeadsetFrame(m_HeadsetFrame, m_HeadsetFacing, m_UserScale, m_UserYaw);
+                return;
+            }
             ApplyUserTransform();
         }
 
@@ -348,6 +375,7 @@ namespace GLTFast
 
         public void ResetPlacement()
         {
+            if (m_HeadsetFrame != null) return;
             foreach (GameObject go in m_GoToAttached)
             {
                 if (go != null) go.transform.SetParent(null, false);
@@ -373,11 +401,15 @@ namespace GLTFast
 
         public bool Detect()
         {
-            return m_Plane != null || m_Anchor != null;
+            return m_HeadsetFrame != null || m_Plane != null || m_Anchor != null;
         }
 
         public Transform Track()
         {
+            if (m_HeadsetFrame != null)
+            {
+                return m_HeadsetFrame;
+            }
             if (m_Anchor == null)
             {
                 return null;
@@ -527,6 +559,13 @@ namespace GLTFast
         public void AttachNodeToTrackable(GameObject go)
         {
             m_GoToAttached.Add(go);
+            if (m_HeadsetFrame != null)
+            {
+                go.transform.SetParent(m_HeadsetFrame, false);
+                go.SetActive(true);
+                m_Attached = true;
+                return;
+            }
             if (m_Anchor != null && !m_Attached)
             {
                 Debug.Log("TrackableGeometric::AttachNodeToAnchor: " + go.name);
@@ -550,6 +589,7 @@ namespace GLTFast
 
         void Update()
         {
+            if (m_HeadsetFrame != null) return;
             // The pose of the anchor is unknown again when ARCore removed the tracked plane (merged into another one): the anchor is set up on
             // a plane that is still tracked, as soon as there is one (8.1.3: the assets are skipped until the pose is known)
             if (m_Plane == null && m_Anchor == null && !AnchorPlacement.TapToPlace && m_ArPlaneManager != null && Time.unscaledTime >= m_NextAdopt)
@@ -686,6 +726,11 @@ namespace GLTFast
         public void Dispose()
         {
             AnchorPlacement.Unregister(this);
+            if (m_HeadsetFrame != null)
+            {
+                Destroy(m_HeadsetFrame.gameObject);
+                m_HeadsetFrame = null;
+            }
             if (m_Holder != null)
             {
                 Destroy(m_Holder.gameObject);

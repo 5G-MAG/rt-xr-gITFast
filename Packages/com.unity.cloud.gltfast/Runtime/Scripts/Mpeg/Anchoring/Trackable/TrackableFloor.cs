@@ -65,6 +65,7 @@ namespace GLTFast
         // On a headset without an AR session the floor is the floor of the tracking space (OpenXR STAGE or LOCAL_FLOOR): this
         // holder sits at its origin, and the attached nodes keep their glTF transform relative to it. No plane, no placement.
         private Transform m_HeadsetFloor;
+        private Quaternion m_HeadsetFacing = Quaternion.identity;
 
         public void InitFromGltf(Trackable  track)
         {
@@ -104,6 +105,7 @@ namespace GLTFast
                 m_HeadsetFloor = new GameObject("MpegHeadsetFloor").transform;
                 m_HeadsetFloor.SetParent(ARUtilities.HeadsetTrackingSpace, false);
                 m_HeadsetFloor.localRotation = ARUtilities.GltfViewTurn;
+                m_HeadsetFacing = m_HeadsetFloor.rotation;
                 // the application can place the floor frame as it places a floor on a phone (AnchorPlacement.TryPlacePose)
                 AnchorPlacement.Register(this);
                 Debug.Log("TrackableFloor: headset, the floor is the origin of the tracking space");
@@ -510,9 +512,7 @@ namespace GLTFast
                 // a headset has no plane to anchor to: the floor frame moves to the spot and turns to face the viewer, as a floor
                 // placed on a phone does (the frame starts at the origin of the tracking space)
                 if (onWall && !AnchorPlacement.PlaceOnAnySurface) return false;
-                var camera = UnityEngine.Camera.main;
-                Vector3 view = camera != null ? camera.transform.position : pose.position + pose.up;
-                m_HeadsetFloor.SetPositionAndRotation(pose.position, AnchorPlacement.UserRotationFromNormal(pose.up, onWall, pose.position, view));
+                m_HeadsetFacing = AnchorPlacement.PlaceHeadsetFrame(m_HeadsetFloor, pose, onWall, m_UserScale, m_UserYaw);
                 return true;
             }
             // TRACKABLE_FLOOR: a wall is not the floor, unless the user is allowed any surface
@@ -568,6 +568,11 @@ namespace GLTFast
         {
             m_UserScale = scale;
             m_UserYaw = yawDegrees;
+            if (m_HeadsetFloor != null)
+            {
+                AnchorPlacement.TurnHeadsetFrame(m_HeadsetFloor, m_HeadsetFacing, m_UserScale, m_UserYaw);
+                return;
+            }
             ApplyUserTransform();
         }
 
