@@ -599,6 +599,9 @@ namespace GLTFast {
                 } else {
                     MpegWarn.Once("scene_dynamic/interactivity", "MPEG_scene_dynamic: the interactivity of the updated scene could not be applied, the previous one stays");
                 }
+            } else {
+                // same interactivity: the running behaviors stay, and follow a renumbering of the nodes
+                InteractivityScene.RemapNodes(nodeMap);
             }
             MpegSceneUpdates.RaiseDocumentUpdated(json, update.time);
         }

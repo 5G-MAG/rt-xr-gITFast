@@ -169,9 +169,15 @@ namespace GLTFast
             m_AffectedNodes = nodes.Count > 0 ? nodes.ToArray() : null;
         }
 
+        private float m_LastLaunchStep = -1f;
+
         public void ActivateActions()
         {
-            if (MpegDiagnostics.Enabled) Debug.Log("XRTEST behavior launched " + gameObject.name + " t=" + Time.timeSinceLevelLoad.ToString("0.0"));
+            // diagnostics: one line per run of consecutive physics steps that launch the actions (TRIGGER_ACTIVE_ON
+            // launches them every step)
+            bool consecutive = m_LastLaunchStep >= 0f && Time.fixedTime - m_LastLaunchStep <= Time.fixedDeltaTime * 1.5f;
+            m_LastLaunchStep = Time.fixedTime;
+            if (MpegDiagnostics.Enabled && !consecutive) Debug.Log("XRTEST behavior launched " + gameObject.name + " t=" + Time.timeSinceLevelLoad.ToString("0.0"));
             m_HasLaunched = true;
             // on-going bookkeeping: the longest delay of the actions, and whether a media or animation action was launched
             float longest = 0f;

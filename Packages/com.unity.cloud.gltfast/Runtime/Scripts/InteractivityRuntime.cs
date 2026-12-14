@@ -219,6 +219,20 @@ namespace GLTFast
             return bhvIf;
         }
 
+        /// <summary>
+        /// After an update that renumbers nodes without changing the interactivity: the running behaviors follow the
+        /// new numbering for the nodes they affect (priority arbitration, Table 42). map[old index] = new index.
+        /// </summary>
+        public static void RemapNodes(int[] nodeMap)
+        {
+            if (s_Controller == null || s_Controller.Behaviors == null) return;
+            foreach (var b in s_Controller.Behaviors)
+            {
+                var behavior = b as Behavior;
+                if (behavior != null) behavior.RemapAffectedNodes(nodeMap);
+            }
+        }
+
         /// <summary>Counts of one <see cref="Rebuild"/>, for the diagnostics.</summary>
         public struct RebuildCounts
         {

@@ -91,6 +91,7 @@ namespace GLTFast
         private IEnumerator StartWithDelay(float _time)
         {
             yield return new WaitForSeconds(_time);
+            if (MpegDiagnostics.Enabled) Debug.Log("XRTEST action " + gameObject.name + " runs after its delay t=" + Time.timeSinceLevelLoad.ToString("0.0"));
             Execute();
         }
     }
