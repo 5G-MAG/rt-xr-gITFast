@@ -543,19 +543,14 @@ namespace GLTFast {
             } else {
                 baseDoc = update.updateMode == 1 ? m_LastSync : m_Active;
                 baseSlots = update.updateMode == 1 ? m_SyncSlots : m_ActiveSlots;
-                object marked = MiniJson.Clone(baseDoc);
-                MarkNodes(marked);
                 int discarded;
-                if (!JsonPatch.Apply(marked, parsed, out result, out discarded)) {
+                if (!ApplyPatch(baseDoc, parsed, out result, out origin, out discarded)) {
                     Debug.LogWarning("MPEG_scene_dynamic: patch could not be applied, update discarded");
                     return;
                 }
                 if (discarded > 0) {
                     Debug.LogWarning("MPEG_scene_dynamic: " + discarded + " update command(s) for nodes that are not in the active scene were discarded");
                 }
-                origin = Origins(result);
-                // 5.2.4.1: the client updates the references after an update that removes or reorders nodes
-                RenumberNodeReferences(result, origin, Count(baseDoc, "nodes"));
             }
             StripMarkers(result);
             if (!IsConsistent(result)) {
@@ -572,11 +567,10 @@ namespace GLTFast {
             }
             // 8.2.3, Figure 13, at the activation time of the update: the on-going behaviors that are no more defined are
             // interrupted and stopped, then the new scene description is applied; the on-going ones still defined continue
-            var nodeMap = NodeMap(origin, Count(baseDoc, "nodes"));
-            var renumberedBase = WithResultNumbering(baseDoc, nodeMap);
-            bool interactivityChanged = InteractivitySignature(renumberedBase, m_Context.SceneIndex, nodeMap)
-                != InteractivitySignature(result, m_Context.SceneIndex, null);
-            var changedNodes = ChangedNodeInteractivity(renumberedBase, result, origin);
+            var change = AnalyseInteractivity(baseDoc, result, origin, m_Context.SceneIndex);
+            bool interactivityChanged = change.changed;
+            var nodeMap = change.nodeMap;
+            var changedNodes = change.changedNodes;
             int interrupted;
             var kept = InterruptBehaviors(baseDoc, result, origin, out interrupted);
             ApplyScene(baseDoc, result, origin, baseSlots, newSlots);
@@ -661,10 +655,7 @@ namespace GLTFast {
                 if (behavior == null || !behavior.OnGoing) continue;
                 // the behavior is still defined when an identical one is in the updated array, with none of its parameters
                 // modified (removing another behavior shifts the indices: the same index is preferred, then the first one)
-                string oldText = MiniJson.Serialize(oldBehaviors[i]);
-                int match = -1;
-                if (i < newTexts.Count && !kept.ContainsKey(i) && newTexts[i] == oldText) match = i;
-                for (int j = 0; match < 0 && j < newTexts.Count; j++) if (!kept.ContainsKey(j) && newTexts[j] == oldText) match = j;
+                int match = MatchBehavior(newTexts, MiniJson.Serialize(oldBehaviors[i]), i, kept.Keys);
                 bool defined = match >= 0;
                 if (defined && beforeActions != null) {
                     // removal of a node that an action of the behavior refers to
@@ -694,6 +685,50 @@ namespace GLTFast {
                 }
             }
             return kept;
+        }
+
+        /// <summary>
+        /// Index in the new behaviors array of the behavior identical to an old one (serialized as <paramref name="oldText"/>),
+        /// or -1: the same index is preferred, then the first one not <paramref name="taken"/>.
+        /// </summary>
+        internal static int MatchBehavior(List<string> newTexts, string oldText, int preferred, ICollection<int> taken) {
+            if (preferred >= 0 && preferred < newTexts.Count && !taken.Contains(preferred) && newTexts[preferred] == oldText) return preferred;
+            for (int j = 0; j < newTexts.Count; j++) if (!taken.Contains(j) && newTexts[j] == oldText) return j;
+            return -1;
+        }
+
+        /// <summary>
+        /// The steps of a patch update that do not touch the live scene: the patch is applied to a copy of the base
+        /// document, and the node references are renumbered (5.2.4). The result still carries the node marks
+        /// (<see cref="StripMarkers"/>). Returns false when the patch cannot be applied.
+        /// </summary>
+        internal static bool ApplyPatch(object baseDoc, object patch, out object result, out int[] origin, out int discarded) {
+            object marked = MiniJson.Clone(baseDoc);
+            MarkNodes(marked);
+            origin = null;
+            if (!JsonPatch.Apply(marked, patch, out result, out discarded)) return false;
+            origin = Origins(result);
+            // 5.2.4: the client updates the references after an update that removes or reorders nodes
+            RenumberNodeReferences(result, origin, Count(baseDoc, "nodes"));
+            return true;
+        }
+
+        internal struct InteractivityChange {
+            /// <summary>The update changes the interactivity of the scene.</summary>
+            public bool changed;
+            /// <summary>map[base index] = index in the result, or -1.</summary>
+            public int[] nodeMap;
+            /// <summary>Nodes of the result (new indices) that continue a base node and whose MPEG_node_interactivity changed.</summary>
+            public List<int> changedNodes;
+        }
+
+        internal static InteractivityChange AnalyseInteractivity(object baseDoc, object result, int[] origin, int sceneIndex) {
+            var change = new InteractivityChange();
+            change.nodeMap = NodeMap(origin, Count(baseDoc, "nodes"));
+            var renumberedBase = WithResultNumbering(baseDoc, change.nodeMap);
+            change.changed = InteractivitySignature(renumberedBase, sceneIndex, change.nodeMap) != InteractivitySignature(result, sceneIndex, null);
+            change.changedNodes = ChangedNodeInteractivity(renumberedBase, result, origin);
+            return change;
         }
 
         /// <summary>map[base index] = index in the result, or -1 for a node the update removed.</summary>
@@ -794,7 +829,7 @@ namespace GLTFast {
         /// (<see cref="ExtensionReferencesConsistent"/>). A cycle in the node graph is refused
         /// because the instantiated hierarchy cannot contain one.
         /// </summary>
-        static bool IsConsistent(object doc) {
+        internal static bool IsConsistent(object doc) {
             var root = doc as Dictionary<string, object>;
             if (root == null) return false;
             int nodes = Count(doc, "nodes");
@@ -1053,7 +1088,7 @@ namespace GLTFast {
             return origin;
         }
 
-        static void StripMarkers(object doc) {
+        internal static void StripMarkers(object doc) {
             var l = ListOf(doc, "nodes");
             if (l == null) return;
             foreach (var n in l) {
