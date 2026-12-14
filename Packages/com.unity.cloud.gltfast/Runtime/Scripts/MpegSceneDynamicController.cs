@@ -578,7 +578,14 @@ namespace GLTFast {
                 m_LastSync = result;
                 m_SyncSlots = newSlots;
             }
-            MpegSceneUpdates.RaiseDocumentUpdated(MiniJson.Serialize(result), update.time);
+            string json = MiniJson.Serialize(result);
+            // The node lookups of the interactivity (VirtualSceneGraph.root) follow the updated document, so that nodes
+            // added by the update are found. The context keeps the loaded root: meshes, accessors and media built from
+            // it are not rebuilt by an update.
+            var updatedRoot = new GltfJsonUtilityParser().ParseJson(json) as Root;
+            if (updatedRoot != null) VirtualSceneGraph.SetRoot(updatedRoot);
+            else Debug.LogWarning("MPEG_scene_dynamic: the updated document could not be read back into the schema, node lookups keep the previous document");
+            MpegSceneUpdates.RaiseDocumentUpdated(json, update.time);
         }
 
         // The behaviors of the interactivity extension of the scene (or of the file level extension)
@@ -671,7 +678,8 @@ namespace GLTFast {
 
         /// <summary>
         /// References that the update commands can break: scene roots, node children, mesh, camera and skin of a
-        /// node, skin joints, primitive materials and animation targets. A cycle in the node graph is refused
+        /// node, skin joints, primitive materials, animation targets and the references of the MPEG extensions
+        /// (<see cref="ExtensionReferencesConsistent"/>). A cycle in the node graph is refused
         /// because the instantiated hierarchy cannot contain one.
         /// </summary>
         static bool IsConsistent(object doc) {
@@ -768,7 +776,7 @@ namespace GLTFast {
                     }
                 }
             }
-            return ReferencesConsistent(doc);
+            return ReferencesConsistent(doc) && ExtensionReferencesConsistent(doc);
         }
 
         // the references between accessors, buffer views, buffers, textures, images, samplers and materials
@@ -1030,6 +1038,122 @@ namespace GLTFast {
                     }
                 }
             }
+            // The node references held by the MPEG extensions follow their node as well. A reference to a removed
+            // node is not dropped: it becomes -1, so that the result is not consistent (5.2.4, "all references shall be
+            // correct") and the update is discarded. The node-level extensions of the nodes added by the patch are
+            // left as written, like their children.
+            VisitExtensionNodeReferences(doc, origin, v => {
+                object mapped;
+                return Remap(map, v, out mapped) ? mapped : (object)(-1.0);
+            });
+        }
+
+        // ---- node references of the MPEG extensions ----
+
+        static Dictionary<string, object> Member(object owner, string key) {
+            var d = owner as Dictionary<string, object>;
+            object v;
+            return d != null && d.TryGetValue(key, out v) ? v as Dictionary<string, object> : null;
+        }
+
+        static Dictionary<string, object> Extension(object owner, string name) {
+            return Member(Member(owner, "extensions"), name);
+        }
+
+        static void VisitIndex(Dictionary<string, object> owner, string key, Func<object, object> visit) {
+            object v;
+            if (owner != null && owner.TryGetValue(key, out v)) owner[key] = visit(v);
+        }
+
+        static void VisitIndexList(Dictionary<string, object> owner, string key, Func<object, object> visit) {
+            object v;
+            if (owner == null || !owner.TryGetValue(key, out v)) return;
+            var l = v as List<object>;
+            if (l == null) return;
+            for (int i = 0; i < l.Count; i++) l[i] = visit(l[i]);
+        }
+
+        static void VisitItems(Dictionary<string, object> owner, string key, Action<Dictionary<string, object>> each) {
+            object v;
+            if (owner == null || !owner.TryGetValue(key, out v)) return;
+            var l = v as List<object>;
+            if (l == null) return;
+            foreach (var item in l) {
+                var d = item as Dictionary<string, object>;
+                if (d != null) each(d);
+            }
+        }
+
+        /// <summary>The MPEG_scene_interactivity extensions of the document: the file level one and the one of each scene.</summary>
+        static List<Dictionary<string, object>> SceneInteractivityExtensions(object doc) {
+            var result = new List<Dictionary<string, object>>();
+            var top = Extension(doc, "MPEG_scene_interactivity");
+            if (top != null) result.Add(top);
+            var scenes = ListOf(doc, "scenes");
+            if (scenes != null) {
+                foreach (var s in scenes) {
+                    var e = Extension(s, "MPEG_scene_interactivity");
+                    if (e != null) result.Add(e);
+                }
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// Calls <paramref name="visit"/> on every node index held by the MPEG extensions and stores what it returns:
+        /// MPEG_scene_interactivity triggers (nodes, referenceNode, cameraNode) and actions (nodes, hapticActionNodes[].node),
+        /// MPEG_node_interactivity triggers (nodes), MPEG_node_avatar mappings (node), MPEG_anchor trackables (markerNode).
+        /// With <paramref name="origin"/>, the node-level extensions of the nodes that are new (origin -1) are skipped.
+        /// </summary>
+        static void VisitExtensionNodeReferences(object doc, int[] origin, Func<object, object> visit) {
+            foreach (var ext in SceneInteractivityExtensions(doc)) {
+                VisitItems(ext, "triggers", t => {
+                    VisitIndexList(t, "nodes", visit);
+                    VisitIndex(t, "referenceNode", visit);
+                    VisitIndex(t, "cameraNode", visit);
+                });
+                VisitItems(ext, "actions", a => {
+                    VisitIndexList(a, "nodes", visit);
+                    VisitItems(a, "hapticActionNodes", h => VisitIndex(h, "node", visit));
+                });
+            }
+            VisitItems(Extension(doc, "MPEG_anchor"), "trackables", t => VisitIndex(t, "markerNode", visit));
+            var nodes = ListOf(doc, "nodes");
+            if (nodes == null) return;
+            for (int i = 0; i < nodes.Count; i++) {
+                if (origin != null && (i >= origin.Length || origin[i] < 0)) continue;
+                VisitItems(Extension(nodes[i], "MPEG_node_interactivity"), "triggers", t => VisitIndexList(t, "nodes", visit));
+                VisitItems(Extension(nodes[i], "MPEG_node_avatar"), "mappings", m => VisitIndex(m, "node", visit));
+            }
+        }
+
+        /// <summary>
+        /// The references of the MPEG extensions: the node indices (above), and inside MPEG_scene_interactivity the
+        /// trigger and action indices of the behaviors and the animation, material and media of the actions.
+        /// </summary>
+        static bool ExtensionReferencesConsistent(object doc) {
+            int nodes = Count(doc, "nodes");
+            bool ok = true;
+            VisitExtensionNodeReferences(doc, null, v => { if (!IndexOk(v, nodes)) ok = false; return v; });
+            if (!ok) return false;
+            int animations = Count(doc, "animations"), materials = Count(doc, "materials");
+            var mediaExt = Extension(doc, "MPEG_media");
+            object mediaList;
+            int media = mediaExt != null && mediaExt.TryGetValue("media", out mediaList) && mediaList is List<object> ? ((List<object>)mediaList).Count : 0;
+            foreach (var ext in SceneInteractivityExtensions(doc)) {
+                int triggers = Count(ext, "triggers"), actions = Count(ext, "actions");
+                VisitItems(ext, "actions", a => {
+                    VisitIndex(a, "animation", v => { if (!IndexOk(v, animations)) ok = false; return v; });
+                    VisitIndex(a, "material", v => { if (!IndexOk(v, materials)) ok = false; return v; });
+                    VisitIndex(a, "media", v => { if (!IndexOk(v, media)) ok = false; return v; });
+                });
+                VisitItems(ext, "behaviors", b => {
+                    VisitIndexList(b, "triggers", v => { if (!IndexOk(v, triggers)) ok = false; return v; });
+                    VisitIndexList(b, "actions", v => { if (!IndexOk(v, actions)) ok = false; return v; });
+                    VisitIndex(b, "interruptAction", v => { if (!IndexOk(v, actions)) ok = false; return v; });
+                });
+            }
+            return ok;
         }
 
         static float[] Floats(object v, int length) {
