@@ -29,8 +29,19 @@ namespace GLTFast
         private float m_DistanceUpperLimit;
         private List<ProximityNodeTrigger> m_Targets;
 
+        // the primitive game objects this trigger created
+        private readonly List<GameObject> m_PrimitiveObjects = new List<GameObject>();
+
         public void Dispose()
         {
+            // the detectors this trigger added to node game objects or to its primitives
+            if (m_Targets != null)
+            {
+                foreach (var t in m_Targets) if (t != null) Destroy(t);
+                m_Targets.Clear();
+            }
+            foreach (var p in m_PrimitiveObjects) if (p != null) Destroy(p);
+            m_PrimitiveObjects.Clear();
             Destroy(gameObject);
         }
 
@@ -132,6 +143,7 @@ namespace GLTFast
                     _primitive.transform.rotation = _rot;
                     _primitive.transform.localScale = _scale;
 
+                    m_PrimitiveObjects.Add(_primitive);
                     ProximityNodeTrigger _primitiveProximityDetector =
                         _primitive.AddComponent<ProximityNodeTrigger>();
 

@@ -38,6 +38,29 @@ namespace GLTFast
         }
 
         private Rigidbody m_Rb;
+        // components this detector added to the node game object, removed with it
+        private readonly List<Component> m_Added = new List<Component>();
+        // scene triggers and physics-only setups that use this detector; it is removed when the last one releases it
+        private int m_Users;
+
+        internal void Acquire() { m_Users++; }
+
+        internal void Release()
+        {
+            if (--m_Users <= 0) Destroy(this);
+        }
+
+        public void RemoveTarget(GameObject obj)
+        {
+            if (m_Target != null) m_Target.Remove(obj);
+            m_Touching.Remove(obj);
+        }
+
+        private void OnDestroy()
+        {
+            foreach (var c in m_Added) if (c != null) Destroy(c);
+            m_Added.Clear();
+        }
 #if UNITY_6000_0_OR_NEWER
         private PhysicsMaterial m_PhysicMat;
 #else
@@ -55,6 +78,7 @@ namespace GLTFast
                 if (!gameObject.TryGetComponent(out m_Rb))
                 {
                     m_Rb = gameObject.AddComponent<Rigidbody>();
+                    m_Added.Add(m_Rb);
                 }
                 m_GameEngineActions = new List<System.Action<GameObject>>();
             }
@@ -74,10 +98,12 @@ namespace GLTFast
                     int nodeIndex = VirtualSceneGraph.GetNodeIndexFromGameObject(gameObject);
                     Debug.LogWarning($"No mesh found for node index: {nodeIndex}. Assign default box collider");
                     BoxCollider _collider = gameObject.AddComponent<BoxCollider>();
+                    m_Added.Add(_collider);
                 }
                 else
                 {
                     MeshCollider _meshCol = gameObject.AddComponent<MeshCollider>();
+                    m_Added.Add(_meshCol);
                     UnityEngine.Mesh _msh = VirtualSceneGraph.TryGetMeshOfGltfMesh(meshIndex);
                     if (_msh == null) _msh = VirtualSceneGraph.GetMeshFromIndex(meshIndex);
                     _meshCol.sharedMesh = _msh;
@@ -101,6 +127,7 @@ namespace GLTFast
                 {
                     if (_colliderMeshes[m] == null) continue;
                     MeshCollider _colMeshCol = gameObject.AddComponent<MeshCollider>();
+                    m_Added.Add(_colMeshCol);
                     _colMeshCol.sharedMesh = _colliderMeshes[m];
                     _colMeshCol.convex = true;
                     _added++;

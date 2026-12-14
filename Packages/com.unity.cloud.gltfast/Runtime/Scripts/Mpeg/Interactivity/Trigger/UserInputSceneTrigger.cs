@@ -37,6 +37,17 @@ namespace GLTFast
 
         public void Dispose()
         {
+            if (m_InputAction != null)
+            {
+                m_InputAction.performed -= OnInputPerformed;
+                m_InputAction.canceled -= OnInputCanceled;
+                m_InputAction.Disable();
+                m_InputAction.Dispose();
+                m_InputAction = null;
+            }
+            // the node-level triggers this trigger added to its target nodes
+            foreach (var t in m_NodeTriggers) if (t != null) Destroy(t);
+            m_NodeTriggers.Clear();
             Destroy(gameObject);
         }
         private void OnInputCanceled(InputAction.CallbackContext context)
@@ -169,6 +180,7 @@ namespace GLTFast
                             = m_Targets[i].AddComponent<UserInputNodeTrigger>();
 
                         _nodeTrigger.Init(_nodeTriggerDef.userInputParameters ?? new string[0]);
+                        m_NodeTriggers.Add(_nodeTrigger);
                     }
                 }
             }

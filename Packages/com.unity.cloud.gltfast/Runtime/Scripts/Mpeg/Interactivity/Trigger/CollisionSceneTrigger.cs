@@ -21,10 +21,22 @@ namespace GLTFast
     public class CollisionSceneTrigger : MonoBehaviour, IMpegInteractivityTrigger
     {
         private List<CollisionNodeTrigger> m_CollisionsDetectors;
+        // targets this trigger added to the detectors, and the trigger volumes it created
+        private readonly List<(CollisionNodeTrigger detector, GameObject target)> m_AddedTargets = new List<(CollisionNodeTrigger, GameObject)>();
+        private readonly List<GameObject> m_Volumes = new List<GameObject>();
         private bool m_Collides;
 
         public void Dispose()
         {
+            foreach (var (detector, target) in m_AddedTargets) if (detector != null) detector.RemoveTarget(target);
+            m_AddedTargets.Clear();
+            if (m_CollisionsDetectors != null)
+            {
+                foreach (var d in m_CollisionsDetectors) if (d != null) d.Release();
+                m_CollisionsDetectors.Clear();
+            }
+            foreach (var v in m_Volumes) if (v != null) Destroy(v);
+            m_Volumes.Clear();
             Destroy(gameObject);
         }
 
@@ -140,6 +152,7 @@ namespace GLTFast
             volumeBody.isKinematic = true;
             volumeBody.useGravity = false;
 
+            m_Volumes.Add(target);
             return target;
         }
 
@@ -170,9 +183,11 @@ namespace GLTFast
             }
 
             _col.AddTarget(obj);
+            m_AddedTargets.Add((_col, obj));
 
             if (!m_CollisionsDetectors.Contains(_col))
             {
+                _col.Acquire();
                 m_CollisionsDetectors.Add(_col);
             }
 

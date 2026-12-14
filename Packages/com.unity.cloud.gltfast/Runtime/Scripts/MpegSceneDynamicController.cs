@@ -620,7 +620,7 @@ namespace GLTFast {
             if (oldBehaviors == null) return;
             var newBehaviors = BehaviorsOf(after, out afterActions);
             for (int i = 0; i < oldBehaviors.Count; i++) {
-                var behavior = VirtualSceneGraph.GetBehaviorByIndex(i) as Behavior;
+                var behavior = VirtualSceneGraph.TryGetBehaviorByIndex(i) as Behavior;
                 if (behavior == null || !behavior.OnGoing) continue;
                 // the behavior is still defined when an identical one is in the updated array (removing another behavior shifts the indices)
                 string oldText = MiniJson.Serialize(oldBehaviors[i]);
