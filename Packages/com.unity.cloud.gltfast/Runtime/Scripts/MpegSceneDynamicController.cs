@@ -1481,9 +1481,13 @@ namespace GLTFast {
             string name = nd.TryGetValue("name", out v) ? v as string : null;
             var go = new GameObject(string.IsNullOrEmpty(name) ? "node " + index : name);
             SetTransform(go, nd);
-            if (nd.ContainsKey("skin") || nd.ContainsKey("camera") || nd.ContainsKey("extensions")) {
+            // MPEG_node_interactivity is applied with the interactivity of the update (InteractivityScene.Rebuild)
+            var ext = Member(nd, "extensions");
+            bool otherExtensions = false;
+            if (ext != null) foreach (var key in ext.Keys) if (key != "MPEG_node_interactivity") { otherExtensions = true; break; }
+            if (nd.ContainsKey("skin") || nd.ContainsKey("camera") || otherExtensions) {
                 MpegWarn.Once("scene_dynamic/newnode",
-                    "MPEG_scene_dynamic: a node added by an update is created with its transform and mesh only; skin, camera and extensions are not instantiated (limit of the in-place update)");
+                    "MPEG_scene_dynamic: a node added by an update is created with its transform and mesh only; skin, camera and extensions other than MPEG_node_interactivity are not instantiated (limit of the in-place update)");
             }
             if (nd.TryGetValue("mesh", out v) && v is double) AttachMesh(go, (int)(double)v);
             return go;
