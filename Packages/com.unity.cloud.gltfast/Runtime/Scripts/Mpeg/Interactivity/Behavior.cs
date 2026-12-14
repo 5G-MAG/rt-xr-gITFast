@@ -147,8 +147,31 @@ namespace GLTFast
             return false;
         }
 
+        // The trigger and action instances this behavior runs: a behavior that continues across a scene update keeps them.
+        internal IMpegInteractivityTrigger[] TriggerInstances => m_Trigger;
+        internal IMpegInteractivityAction[] ActionInstances => m_Action;
+        internal IMpegInteractivityAction InterruptActionInstance => m_InterruptAction;
+
+        /// <summary>
+        /// Renumbers the nodes this behavior affects after a scene update: map[old index] is the new index, or -1 for
+        /// a removed node (dropped). Indices beyond the map are kept.
+        /// </summary>
+        internal void RemapAffectedNodes(int[] map)
+        {
+            if (m_AffectedNodes == null || map == null) return;
+            var nodes = new List<int>(m_AffectedNodes.Length);
+            for (int i = 0; i < m_AffectedNodes.Length; i++)
+            {
+                int n = m_AffectedNodes[i];
+                if (n >= 0 && n < map.Length) n = map[n];
+                if (n >= 0) nodes.Add(n);
+            }
+            m_AffectedNodes = nodes.Count > 0 ? nodes.ToArray() : null;
+        }
+
         public void ActivateActions()
         {
+            if (MpegDiagnostics.Enabled) Debug.Log("XRTEST behavior launched " + gameObject.name + " t=" + Time.timeSinceLevelLoad.ToString("0.0"));
             m_HasLaunched = true;
             // on-going bookkeeping: the longest delay of the actions, and whether a media or animation action was launched
             float longest = 0f;
@@ -208,12 +231,6 @@ namespace GLTFast
             m_GameEngineActions.Add(action);
         }
 
-        /// <summary>
-        /// Stops the on-going behavior and plays its interrupt action (Table 42, clause 8.2.3).
-        /// A behavior is on-going when its trigger combination currently holds or when it has
-        /// launched actions (a delay not yet expired, or a play action). This player receives no
-        /// scene description updates; MpegSceneDynamicController calls this method when an update removes or modifies the behavior.
-        /// </summary>
         /// <summary>8.2.3: a behavior is on-going when its triggers verify the activation control for the frame, or it has launched an action not yet finished (a play action, a delay not yet expired).</summary>
         public bool OnGoing { get { return m_IsRunning && (Time.time < m_DelayUntil || m_PlayLaunched || m_LastActivated); } }
         private float m_DelayUntil;
@@ -221,6 +238,11 @@ namespace GLTFast
         private bool m_LastActivated;
         private bool m_PlayLaunched;
 
+        /// <summary>
+        /// Stops the on-going behavior and plays its interrupt action (Table 42, clause 8.2.3).
+        /// MpegSceneDynamicController calls it at the activation time of a scene update that no longer defines
+        /// this behavior (Figure 13).
+        /// </summary>
         public void Interrupt()
         {
             bool ongoing = m_HasLaunched || m_LastFrameCombinationResult;

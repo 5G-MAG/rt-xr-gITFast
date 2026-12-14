@@ -60,8 +60,8 @@ namespace GLTFast
                     {
                         GameObject _target = VirtualSceneGraph.GetGameObjectFromIndex(trigger.nodes[j]);
                         CollisionNodeTrigger _col = InitCollisionDetector(ref _target);
-                        _collision.AddTarget(_target);
-                        _col.AddTarget(_obj);
+                        AddTarget(_collision, _target);
+                        AddTarget(_col, _obj);
                     }
                 }
             }
@@ -87,7 +87,7 @@ namespace GLTFast
 
                     // The detector sits on the node, the primitive is its only target
                     CollisionNodeTrigger _detector = InitCollisionDetector(ref _node);
-                    _detector.AddTarget(_primitive);
+                    AddTarget(_detector, _primitive);
                 }
             }
         }
@@ -182,9 +182,6 @@ namespace GLTFast
                 _col = _collisionDetector;
             }
 
-            _col.AddTarget(obj);
-            m_AddedTargets.Add((_col, obj));
-
             if (!m_CollisionsDetectors.Contains(_col))
             {
                 _col.Acquire();
@@ -192,6 +189,13 @@ namespace GLTFast
             }
 
             return _col;
+        }
+
+        // every target this trigger adds to a detector is recorded, so that Dispose removes exactly those
+        private void AddTarget(CollisionNodeTrigger detector, GameObject target)
+        {
+            detector.AddTarget(target);
+            m_AddedTargets.Add((detector, target));
         }
 
         private void Update()

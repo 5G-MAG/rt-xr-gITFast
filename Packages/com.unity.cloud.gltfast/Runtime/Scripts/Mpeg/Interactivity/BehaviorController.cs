@@ -68,6 +68,18 @@ namespace GLTFast
             }
         }
 
+        /// <summary>The behaviors evaluated each step, in the order of the behaviors array.</summary>
+        internal List<IMpegInteractivityBehavior> Behaviors => m_Behaviors;
+
+        /// <summary>
+        /// Evaluates <paramref name="behaviors"/> from now on, in this order. The behaviors no longer listed are not
+        /// disposed here: the caller disposes those it does not keep.
+        /// </summary>
+        internal void Replace(List<IMpegInteractivityBehavior> behaviors)
+        {
+            m_Behaviors = new List<IMpegInteractivityBehavior>(behaviors);
+        }
+
         internal void Dispose()
         {
             for(int i = 0; i < m_Behaviors.Count; i++)

@@ -205,12 +205,135 @@ namespace GLTFast
 
         public static IMpegInteractivityBehavior CreateBehavior(Schema.Behavior bhv, int index)
         {
+            var bhvIf = NewBehavior(bhv, index);
+            Controller.AddBehavior(bhvIf);
+            return bhvIf;
+        }
+
+        static IMpegInteractivityBehavior NewBehavior(Schema.Behavior bhv, int index)
+        {
             GameObject go = new GameObject($"Behavior - {index}");
             IMpegInteractivityBehavior bhvIf = go.AddComponent<Behavior>();
             bhvIf.InitializeBehavior(bhv);
-            Controller.AddBehavior(bhvIf);
             VirtualSceneGraph.AssignBehaviorIndexToBehavior(bhvIf, index);
             return bhvIf;
+        }
+
+        /// <summary>Counts of one <see cref="Rebuild"/>, for the diagnostics.</summary>
+        public struct RebuildCounts
+        {
+            public int kept, built, disposed;
+        }
+
+        /// <summary>
+        /// Applies the interactivity of an updated scene description (8.2.3, Figure 13, "apply the new scene
+        /// description"). <paramref name="kept"/> maps the index in the new behaviors array of each on-going behavior
+        /// that is still defined to its running instance: it continues with its state, pending delays and launched
+        /// plays, and with the trigger and action instances it runs. Every other behavior, and every trigger and
+        /// action of the new document, is built from <paramref name="scene"/>; the previous ones that are not kept
+        /// are disposed afterwards, so that node components still used (collision detectors, rigid bodies) are not
+        /// recreated. <paramref name="nodeMap"/> maps an index of the previous document to the new one (-1: removed).
+        /// The collision detectors of the nodes in <paramref name="changedNodes"/> (new indices: nodes whose
+        /// MPEG_node_interactivity the update changed) take the new node-level parameters.
+        /// </summary>
+        public static RebuildCounts Rebuild(Schema.Root root, Schema.Scene scene, IDictionary<int, IMpegInteractivityBehavior> kept, int[] nodeMap, ICollection<int> changedNodes)
+        {
+            var counts = new RebuildCounts();
+            var keptSet = new HashSet<IMpegInteractivityBehavior>(kept.Values);
+            var retainedTriggers = new HashSet<IMpegInteractivityTrigger>();
+            var retainedActions = new HashSet<IMpegInteractivityAction>();
+            foreach (var b in keptSet)
+            {
+                var behavior = b as Behavior;
+                if (behavior == null) continue;
+                if (behavior.TriggerInstances != null) foreach (var t in behavior.TriggerInstances) if (t != null) retainedTriggers.Add(t);
+                if (behavior.ActionInstances != null) foreach (var a in behavior.ActionInstances) if (a != null) retainedActions.Add(a);
+                if (behavior.InterruptActionInstance != null) retainedActions.Add(behavior.InterruptActionInstance);
+                behavior.RemapAffectedNodes(nodeMap);
+            }
+
+            var oldTriggers = new List<IMpegInteractivityTrigger>(s_Triggers);
+            var oldActions = new List<IMpegInteractivityAction>(s_Actions);
+            var oldPhysics = new List<CollisionNodeTrigger>(s_PhysicsOnly);
+            var oldBehaviors = s_Controller != null && s_Controller.Behaviors != null
+                ? new List<IMpegInteractivityBehavior>(s_Controller.Behaviors) : new List<IMpegInteractivityBehavior>();
+            s_Triggers.Clear();
+            s_Actions.Clear();
+            s_PhysicsOnly.Clear();
+            VirtualSceneGraph.ClearInteractivity();
+
+            // the new document: triggers, actions, then the behaviors in the order of the array
+            var behaviors = new List<IMpegInteractivityBehavior>();
+            var ext = scene?.extensions?.MPEG_scene_interactivity;
+            if (ext != null)
+            {
+                if (ext.triggers != null)
+                    for (int i = 0; i < ext.triggers.Length; i++)
+                    {
+                        try { CreateTrigger(ext.triggers[i], i); }
+                        catch (System.Exception e) { Debug.LogException(e); }
+                    }
+                if (ext.actions != null)
+                    for (int i = 0; i < ext.actions.Length; i++)
+                    {
+                        try { CreateAction(ext.actions[i], i); }
+                        catch (System.Exception e) { Debug.LogException(e); }
+                    }
+                if (ext.behaviors != null)
+                    for (int i = 0; i < ext.behaviors.Length; i++)
+                    {
+                        IMpegInteractivityBehavior b;
+                        if (kept.TryGetValue(i, out b) && b != null)
+                        {
+                            VirtualSceneGraph.AssignBehaviorIndexToBehavior(b, i);
+                            var mb = b as MonoBehaviour;
+                            if (mb != null) mb.gameObject.name = $"Behavior - {i}";
+                            behaviors.Add(b);
+                            counts.kept++;
+                            continue;
+                        }
+                        try
+                        {
+                            behaviors.Add(NewBehavior(ext.behaviors[i], i));
+                            counts.built++;
+                        }
+                        catch (System.Exception e) { Debug.LogException(e); }
+                    }
+            }
+            Controller.Replace(behaviors);
+            PhysicsOnlyNodes.Apply(root, scene, s_PhysicsOnly);
+            if (changedNodes != null && root != null && root.nodes != null)
+            {
+                foreach (int i in changedNodes)
+                {
+                    if (i < 0 || i >= root.nodes.Length) continue;
+                    var go = VirtualSceneGraph.TryGetGameObjectFromIndex(i);
+                    var detector = go != null ? go.GetComponent<CollisionNodeTrigger>() : null;
+                    if (detector != null) detector.Reconfigure(NodeInteractivityLookup.Find(root.nodes[i], Schema.TriggerType.TRIGGER_COLLISION));
+                }
+            }
+
+            // the previous objects: those the kept behaviors run stay owned here, the others are disposed
+            foreach (var b in oldBehaviors)
+            {
+                if (b == null || keptSet.Contains(b)) continue;
+                b.Dispose();
+                counts.disposed++;
+            }
+            foreach (var t in oldTriggers)
+            {
+                if (t == null) continue;
+                if (retainedTriggers.Contains(t)) s_Triggers.Add(t);
+                else t.Dispose();
+            }
+            foreach (var a in oldActions)
+            {
+                if (a == null) continue;
+                if (retainedActions.Contains(a)) s_Actions.Add(a);
+                else a.Dispose();
+            }
+            foreach (var d in oldPhysics) if (d != null) d.Release();
+            return counts;
         }
 
         /// <summary>
@@ -269,9 +392,15 @@ namespace GLTFast
                 if (nodeTrigger == null) continue;
 
                 GameObject go = VirtualSceneGraph.TryGetGameObjectFromIndex(index);
-                if (go == null || go.GetComponent<CollisionNodeTrigger>() != null) continue;
-                var detector = go.AddComponent<CollisionNodeTrigger>();
-                detector.InitExtension(nodeTrigger);
+                if (go == null) continue;
+                // a detector that is already there (built for the previous scene description) is shared, so that the
+                // rigid body keeps its motion across a scene update
+                var detector = go.GetComponent<CollisionNodeTrigger>();
+                if (detector == null)
+                {
+                    detector = go.AddComponent<CollisionNodeTrigger>();
+                    detector.InitExtension(nodeTrigger);
+                }
                 detector.Acquire();
                 created.Add(detector);
             }

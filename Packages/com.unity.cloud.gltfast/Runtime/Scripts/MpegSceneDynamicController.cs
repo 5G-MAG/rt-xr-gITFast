@@ -570,7 +570,15 @@ namespace GLTFast {
                 if (origin[i] >= 0 && origin[i] < baseSlots.Count && baseSlots[origin[i]] != null) slot = baseSlots[origin[i]];
                 newSlots.Add(slot);
             }
-            InterruptBehaviors(baseDoc, result, origin);
+            // 8.2.3, Figure 13, at the activation time of the update: the on-going behaviors that are no more defined are
+            // interrupted and stopped, then the new scene description is applied; the on-going ones still defined continue
+            var nodeMap = NodeMap(origin, Count(baseDoc, "nodes"));
+            var renumberedBase = WithResultNumbering(baseDoc, nodeMap);
+            bool interactivityChanged = InteractivitySignature(renumberedBase, m_Context.SceneIndex, nodeMap)
+                != InteractivitySignature(result, m_Context.SceneIndex, null);
+            var changedNodes = ChangedNodeInteractivity(renumberedBase, result, origin);
+            int interrupted;
+            var kept = InterruptBehaviors(baseDoc, result, origin, out interrupted);
             ApplyScene(baseDoc, result, origin, baseSlots, newSlots);
             m_Active = result;
             m_ActiveSlots = newSlots;
@@ -585,6 +593,19 @@ namespace GLTFast {
             var updatedRoot = new GltfJsonUtilityParser().ParseJson(json) as Root;
             if (updatedRoot != null) VirtualSceneGraph.SetRoot(updatedRoot);
             else Debug.LogWarning("MPEG_scene_dynamic: the updated document could not be read back into the schema, node lookups keep the previous document");
+            if (interactivityChanged || interrupted > 0) {
+                var scene = updatedRoot != null && updatedRoot.scenes != null && m_Context.SceneIndex >= 0 && m_Context.SceneIndex < updatedRoot.scenes.Length
+                    ? updatedRoot.scenes[m_Context.SceneIndex] : null;
+                if (scene != null) {
+                    var counts = InteractivityScene.Rebuild(updatedRoot, scene, kept, nodeMap, changedNodes);
+                    if (MpegDiagnostics.Enabled) {
+                        Debug.Log("XRTEST interactivity update t=" + update.time.ToString("0.00", CultureInfo.InvariantCulture) + " kept=" + counts.kept + " interrupted=" + interrupted
+                            + " built=" + counts.built + " disposed=" + counts.disposed);
+                    }
+                } else {
+                    MpegWarn.Once("scene_dynamic/interactivity", "MPEG_scene_dynamic: the interactivity of the updated scene could not be applied, the previous one stays");
+                }
+            }
             MpegSceneUpdates.RaiseDocumentUpdated(json, update.time);
         }
 
@@ -621,18 +642,30 @@ namespace GLTFast {
         // its interrupt action is processed; "To check if the behavior is still defined, the application should check if the scene description
         // update leads to: removal of this behavior in the behaviors array; modification of any parameter of this behavior; removal of any of the
         // referenced nodes by the action."
-        void InterruptBehaviors(object before, object after, int[] origin) {
+        //
+        // Returns, for each on-going behavior that is still defined, its index in the new behaviors array and its running
+        // instance (it continues, Figure 13). The other on-going behaviors are interrupted here, before the new scene
+        // description is applied. A behavior that is not on-going is not in the result: it is built again from the new
+        // document ("apply the new scene description").
+        Dictionary<int, IMpegInteractivityBehavior> InterruptBehaviors(object before, object after, int[] origin, out int interrupted) {
+            interrupted = 0;
+            var kept = new Dictionary<int, IMpegInteractivityBehavior>();
             List<object> beforeActions, afterActions;
             var oldBehaviors = BehaviorsOf(before, out beforeActions);
-            if (oldBehaviors == null) return;
+            if (oldBehaviors == null) return kept;
             var newBehaviors = BehaviorsOf(after, out afterActions);
+            var newTexts = new List<string>();
+            if (newBehaviors != null) foreach (var candidate in newBehaviors) newTexts.Add(MiniJson.Serialize(candidate));
             for (int i = 0; i < oldBehaviors.Count; i++) {
                 var behavior = VirtualSceneGraph.TryGetBehaviorByIndex(i) as Behavior;
                 if (behavior == null || !behavior.OnGoing) continue;
-                // the behavior is still defined when an identical one is in the updated array (removing another behavior shifts the indices)
+                // the behavior is still defined when an identical one is in the updated array, with none of its parameters
+                // modified (removing another behavior shifts the indices: the same index is preferred, then the first one)
                 string oldText = MiniJson.Serialize(oldBehaviors[i]);
-                bool defined = false;
-                if (newBehaviors != null) foreach (var candidate in newBehaviors) if (MiniJson.Serialize(candidate) == oldText) { defined = true; break; }
+                int match = -1;
+                if (i < newTexts.Count && !kept.ContainsKey(i) && newTexts[i] == oldText) match = i;
+                for (int j = 0; match < 0 && j < newTexts.Count; j++) if (!kept.ContainsKey(j) && newTexts[j] == oldText) match = j;
+                bool defined = match >= 0;
                 if (defined && beforeActions != null) {
                     // removal of a node that an action of the behavior refers to
                     var bd = oldBehaviors[i] as Dictionary<string, object>;
@@ -644,18 +677,97 @@ namespace GLTFast {
                             object nodes;
                             if (ad == null || !ad.TryGetValue("nodes", out nodes)) continue;
                             foreach (int n in IntList(nodes) ?? new List<int>()) {
-                                bool kept = false;
-                                for (int j = 0; j < origin.Length; j++) if (origin[j] == n) { kept = true; break; }
-                                if (!kept) defined = false;
+                                bool nodeKept = false;
+                                for (int j = 0; j < origin.Length; j++) if (origin[j] == n) { nodeKept = true; break; }
+                                if (!nodeKept) defined = false;
                             }
                         }
                     }
                 }
-                if (!defined) {
+                if (defined) {
+                    kept[match] = behavior;
+                    if (MpegDiagnostics.Enabled) Debug.Log("XRTEST behavior " + i + " is on-going and still defined by the update: it continues as behavior " + match);
+                } else {
                     if (MpegDiagnostics.Enabled) Debug.Log("XRTEST behavior " + i + " is on-going and no more defined by the update: it is stopped, its interrupt action is processed");
                     behavior.Interrupt();
+                    interrupted++;
                 }
             }
+            return kept;
+        }
+
+        /// <summary>map[base index] = index in the result, or -1 for a node the update removed.</summary>
+        static int[] NodeMap(int[] origin, int baseCount) {
+            var map = new int[baseCount];
+            for (int i = 0; i < baseCount; i++) map[i] = -1;
+            for (int i = 0; i < origin.Length; i++) {
+                if (origin[i] >= 0 && origin[i] < baseCount) map[origin[i]] = i;
+            }
+            return map;
+        }
+
+        /// <summary>A copy of the base document whose extension node references use the numbering of the result.</summary>
+        static object WithResultNumbering(object baseDoc, int[] map) {
+            var copy = MiniJson.Clone(baseDoc);
+            VisitExtensionNodeReferences(copy, null, v => {
+                object mapped;
+                return Remap(map, v, out mapped) ? mapped : (object)(-1.0);
+            });
+            return copy;
+        }
+
+        static bool[] Reachable(object doc, int sceneIndex) {
+            var nodes = ListOf(doc, "nodes");
+            int n = nodes == null ? 0 : nodes.Count;
+            var reachable = new bool[n];
+            var stack = new Stack<int>();
+            var roots = IntList(SceneNodes(doc, sceneIndex));
+            if (roots != null) foreach (int r in roots) if (r >= 0 && r < n && !reachable[r]) { reachable[r] = true; stack.Push(r); }
+            while (stack.Count > 0) {
+                var children = IntList(ChildrenOf(nodes[stack.Pop()]));
+                if (children == null) continue;
+                foreach (int c in children) if (c >= 0 && c < n && !reachable[c]) { reachable[c] = true; stack.Push(c); }
+            }
+            return reachable;
+        }
+
+        /// <summary>
+        /// The interactivity of the scene, in the numbering of the result: the scene-level extensions, and for each node
+        /// with MPEG_node_interactivity, its index in the result (toResult, identity when null), whether it is in the
+        /// scene, and the extension. Two documents with the same signature have the same interactivity.
+        /// </summary>
+        static string InteractivitySignature(object doc, int sceneIndex, int[] toResult) {
+            var sb = new StringBuilder();
+            foreach (var e in SceneInteractivityExtensions(doc)) sb.Append(MiniJson.Serialize(e)).Append('\n');
+            var nodes = ListOf(doc, "nodes");
+            if (nodes == null) return sb.ToString();
+            var reachable = Reachable(doc, sceneIndex);
+            var entries = new List<string>();
+            for (int i = 0; i < nodes.Count; i++) {
+                var ext = Extension(nodes[i], "MPEG_node_interactivity");
+                if (ext == null) continue;
+                int index = toResult == null ? i : (i < toResult.Length ? toResult[i] : -1);
+                entries.Add(index + "|" + reachable[i] + "|" + MiniJson.Serialize(ext));
+            }
+            entries.Sort(string.CompareOrdinal);
+            foreach (var s in entries) sb.Append(s).Append('\n');
+            return sb.ToString();
+        }
+
+        /// <summary>The nodes of the result (new indices) that continue a base node and whose MPEG_node_interactivity changed.</summary>
+        static List<int> ChangedNodeInteractivity(object renumberedBase, object result, int[] origin) {
+            var changed = new List<int>();
+            var oldNodes = ListOf(renumberedBase, "nodes");
+            var nodes = ListOf(result, "nodes");
+            if (nodes == null || oldNodes == null) return changed;
+            for (int i = 0; i < nodes.Count && i < origin.Length; i++) {
+                if (origin[i] < 0 || origin[i] >= oldNodes.Count) continue;
+                var before = Extension(oldNodes[origin[i]], "MPEG_node_interactivity");
+                var after = Extension(nodes[i], "MPEG_node_interactivity");
+                if (before == null && after == null) continue;
+                if (before == null || after == null || !MiniJson.Equal(before, after)) changed.Add(i);
+            }
+            return changed;
         }
 
         static List<object> ListOf(object doc, string key) {
@@ -1189,7 +1301,16 @@ namespace GLTFast {
             copy.Remove("matrix");
             copy.Remove("children");
             copy.Remove("name");
+            // the interactivity follows the update (InteractivityScene.Rebuild)
+            RemoveExtension(copy, "MPEG_node_interactivity");
             return copy;
+        }
+
+        static void RemoveExtension(Dictionary<string, object> owner, string name) {
+            var ext = Member(owner, "extensions");
+            if (ext == null) return;
+            ext.Remove(name);
+            if (ext.Count == 0) owner.Remove("extensions");
         }
 
         // the document without the node graph (the nodes and the root nodes of the scenes)
@@ -1197,11 +1318,15 @@ namespace GLTFast {
             var copy = MiniJson.Clone(doc) as Dictionary<string, object>;
             if (copy == null) return doc;
             copy.Remove("nodes");
+            // the interactivity follows the update (InteractivityScene.Rebuild)
+            RemoveExtension(copy, "MPEG_scene_interactivity");
             var scenes = ListOf(copy, "scenes");
             if (scenes != null) {
                 foreach (var s in scenes) {
                     var sd = s as Dictionary<string, object>;
-                    if (sd != null) sd.Remove("nodes");
+                    if (sd == null) continue;
+                    sd.Remove("nodes");
+                    RemoveExtension(sd, "MPEG_scene_interactivity");
                 }
             }
             return copy;
