@@ -253,6 +253,31 @@ namespace GLTFast
             return Quaternion.LookRotation(toCamera.normalized, Vector3.up);
         }
 
+        /// <summary>
+        /// Places the frame of a trackable on a headset without an AR session, so with no detected plane to anchor to: the frame
+        /// moves to the spot and faces the viewer, as content placed on a phone does, with the size and the turn the user gave.
+        /// The frame leaves the tracking space (it is part of the world from then on), so that walking or turning with the sticks
+        /// does not carry a placed scene along.
+        /// Returns the orientation before the turn of the user, which <see cref="TurnHeadsetFrame"/> needs.
+        /// </summary>
+        internal static Quaternion PlaceHeadsetFrame(Transform frame, Pose pose, bool onWall, float scale, float yawDegrees)
+        {
+            var camera = Camera.main;
+            Vector3 view = camera != null ? camera.transform.position : pose.position + pose.up;
+            Quaternion facing = UserRotationFromNormal(pose.up, onWall, pose.position, view);
+            if (frame.parent != null) frame.SetParent(null, true);
+            frame.SetPositionAndRotation(pose.position, facing * Quaternion.Euler(0f, yawDegrees, 0f));
+            frame.localScale = Vector3.one * scale;
+            return facing;
+        }
+
+        /// <summary>Applies the size and the turn (degrees about the vertical axis of the frame) of the user to a placed headset frame.</summary>
+        internal static void TurnHeadsetFrame(Transform frame, Quaternion facing, float scale, float yawDegrees)
+        {
+            frame.rotation = facing * Quaternion.Euler(0f, yawDegrees, 0f);
+            frame.localScale = Vector3.one * scale;
+        }
+
         public static void ResetAll()
         {
             for (int i = 0; i < s_Trackables.Count; i++) s_Trackables[i].ResetPlacement();
