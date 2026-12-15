@@ -54,8 +54,10 @@ namespace GLTFast
         private Dictionary<GameObject, Vector3> m_OriginalPositions = new Dictionary<GameObject, Vector3>();
         private Dictionary<GameObject, Quaternion> m_OriginalRotations = new Dictionary<GameObject, Quaternion>();
         private Dictionary<GameObject, Vector3> m_OriginalScales = new Dictionary<GameObject, Vector3>();
-        // On a headset there is no plane detection: a horizontal plane is the floor of the tracking space, and the application places
-        // it like a floor on a phone (AnchorPlacement.TryPlacePose). The attached nodes keep their glTF transform relative to this frame.
+        // On a headset without an XR Origin (no AR session, so no detected plane is used) a horizontal plane is the floor of the
+        // tracking space, and the application places it like a floor on a phone (AnchorPlacement.TryPlacePose). The planes a headset
+        // can detect, and their classification (floor, table, wall), are not used yet: see 5G-MAG/rt-xr-unity-player#178.
+        // The attached nodes keep their glTF transform relative to this frame.
         private Transform m_HeadsetFrame;
         private Quaternion m_HeadsetFacing = Quaternion.identity;
         private Vector3 m_RequiredSpaceToCheck = Vector3.zero;
@@ -250,7 +252,7 @@ namespace GLTFast
         {
             if (m_HeadsetFrame != null)
             {
-                // a headset has no plane to anchor to: the frame moves to the spot and faces the viewer, as on a phone
+                // no detected plane to anchor to without an AR session: the frame moves to the spot and faces the viewer, as on a phone
                 if (onWall != (Surface == PlacementSurface.Vertical) && !AnchorPlacement.PlaceOnAnySurface) return false;
                 m_HeadsetFacing = AnchorPlacement.PlaceHeadsetFrame(m_HeadsetFrame, pose, onWall, m_UserScale, m_UserYaw);
                 return true;

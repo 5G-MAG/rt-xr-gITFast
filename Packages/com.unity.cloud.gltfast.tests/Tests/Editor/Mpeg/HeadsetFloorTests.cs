@@ -169,7 +169,7 @@ namespace GLTFast.Mpeg.Editor.Tests
         }
     }
 
-    // TRACKABLE_PLANE with a horizontal constraint on a headset (no AR session, no plane detection): the plane is the floor of the
+    // TRACKABLE_PLANE with a horizontal constraint on a headset (no AR session, so no detected plane): the plane is the floor of the
     // tracking space until the application places it with AnchorPlacement.TryPlacePose, as it places a plane on a phone.
     public class HeadsetPlaneTests
     {
@@ -226,7 +226,7 @@ namespace GLTFast.Mpeg.Editor.Tests
         public void ThePlaneCanBePlacedByTheUserAndItsContentIsShown()
         {
             Assert.IsTrue(AnchorPlacement.HasPlaceable);
-            Assert.IsFalse(AnchorPlacement.AnyAwaiting, "a headset has no plane to wait for");
+            Assert.IsFalse(AnchorPlacement.AnyAwaiting, "without an AR session there is no detected plane to wait for");
             Assert.AreSame(m_Frame, m_Content.transform.parent);
             Assert.IsTrue(m_Content.activeSelf);
         }

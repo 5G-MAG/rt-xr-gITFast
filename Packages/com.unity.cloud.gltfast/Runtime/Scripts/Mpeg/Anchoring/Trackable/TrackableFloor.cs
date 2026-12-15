@@ -509,8 +509,8 @@ namespace GLTFast
         {
             if (m_HeadsetFloor != null)
             {
-                // a headset has no plane to anchor to: the floor frame moves to the spot and turns to face the viewer, as a floor
-                // placed on a phone does (the frame starts at the origin of the tracking space)
+                // no detected plane to anchor to without an AR session: the floor frame moves to the spot and turns to face the
+                // viewer, as a floor placed on a phone does (the frame starts at the origin of the tracking space)
                 if (onWall && !AnchorPlacement.PlaceOnAnySurface) return false;
                 m_HeadsetFacing = AnchorPlacement.PlaceHeadsetFrame(m_HeadsetFloor, pose, onWall, m_UserScale, m_UserYaw);
                 return true;
