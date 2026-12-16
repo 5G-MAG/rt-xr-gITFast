@@ -87,12 +87,11 @@ namespace GLTFast {
                 MpegWarn.Once("lights_texture/texture", "MPEG_lights_texture_based: specular image texture " + light.specularImages[0] + " is not available");
                 return;
             }
-            // Skybox/Panoramic is only found when the build includes it; Assets/Resources/MpegEquirectSkybox.shader
-            // is part of every build and has the same properties
-            var shader = Shader.Find("Skybox/Panoramic");
-            if (shader == null) shader = Shader.Find("MPEG/EquirectSkybox");
+            // MPEG/EquirectSkybox (Shader/Resources, part of every build) maps the image as the glTF Sample Renderer and
+            // three.js do; Skybox/Panoramic is not used: it maps the image differently, and only some builds include it
+            var shader = Shader.Find("MPEG/EquirectSkybox");
             if (shader == null) {
-                MpegWarn.Once("lights_texture/shader", "MPEG_lights_texture_based: neither Skybox/Panoramic nor MPEG/EquirectSkybox is part of this build, no environment is set");
+                MpegWarn.Once("lights_texture/shader", "MPEG_lights_texture_based: MPEG/EquirectSkybox is not part of this build, no environment is set");
                 return;
             }
 

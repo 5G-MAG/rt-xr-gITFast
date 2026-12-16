@@ -1,6 +1,11 @@
-// Equirectangular sky used by MPEG_lights_texture_based when the built-in Skybox/Panoramic shader is not part of
-// the player build. It sits in a Resources folder so that Unity includes it in every build; Shader.Find finds it
-// by name. Properties match the ones the light controller sets (_MainTex, _Exposure, _Rotation in degrees).
+// Equirectangular sky of MPEG_lights_texture_based. It sits in a Resources folder so that Unity includes it in every
+// build; Shader.Find finds it by name. Properties are the ones the light controller sets (_MainTex, _Exposure,
+// _Rotation in degrees).
+//
+// ISO/IEC 23090-14 does not say how the image maps to directions. The mapping is the one of the glTF Sample Renderer
+// (panorama_to_cubemap.frag) and three.js (equirectUv), in glTF coordinates: u = 0.5 + atan2(z, x) / (2 pi),
+// v = 0.5 + asin(y) / pi (the top of the image is up). The centre of the image faces +X, and -Z is at u = 0.25.
+// glTFast mirrors X, so a Unity direction d is the glTF direction (-d.x, d.y, d.z).
 Shader "MPEG/EquirectSkybox"
 {
     Properties
@@ -59,7 +64,7 @@ Shader "MPEG/EquirectSkybox"
             half4 frag(v2f i) : SV_Target
             {
                 float3 d = normalize(i.dir);
-                float2 uv = float2(atan2(d.x, d.z) / (2.0 * UNITY_PI) + 0.5, asin(d.y) / UNITY_PI + 0.5);
+                float2 uv = float2(atan2(d.z, -d.x) / (2.0 * UNITY_PI) + 0.5, asin(d.y) / UNITY_PI + 0.5);
                 half4 tex = tex2Dlod(_MainTex, float4(uv, 0, 0));
                 half3 c = DecodeHDR(tex, _MainTex_HDR) * _Exposure;
                 return half4(c, 1);
