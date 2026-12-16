@@ -384,13 +384,16 @@ namespace GLTFast
             if (m_VisiblePixelsBuffer != null) m_VisiblePixelsBuffer.Dispose();
         }
 
+        // Removes this detector and what it created (compute camera, visibility proxies); the node game object stays.
         internal void Dispose()
         {
             if(m_ComputeCamera != null)
             {
                 Destroy(m_ComputeCamera.gameObject);
             }
-            Destroy(gameObject);
+            foreach (var r in m_ProxyRenderers) if (r != null) Destroy(r.gameObject);
+            m_ProxyRenderers.Clear();
+            Destroy(this);
         }
     }
 }

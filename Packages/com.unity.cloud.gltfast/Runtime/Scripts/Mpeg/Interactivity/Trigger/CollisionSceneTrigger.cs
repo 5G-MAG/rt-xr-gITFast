@@ -21,10 +21,22 @@ namespace GLTFast
     public class CollisionSceneTrigger : MonoBehaviour, IMpegInteractivityTrigger
     {
         private List<CollisionNodeTrigger> m_CollisionsDetectors;
+        // targets this trigger added to the detectors, and the trigger volumes it created
+        private readonly List<(CollisionNodeTrigger detector, GameObject target)> m_AddedTargets = new List<(CollisionNodeTrigger, GameObject)>();
+        private readonly List<GameObject> m_Volumes = new List<GameObject>();
         private bool m_Collides;
 
         public void Dispose()
         {
+            foreach (var (detector, target) in m_AddedTargets) if (detector != null) detector.RemoveTarget(target);
+            m_AddedTargets.Clear();
+            if (m_CollisionsDetectors != null)
+            {
+                foreach (var d in m_CollisionsDetectors) if (d != null) d.Release();
+                m_CollisionsDetectors.Clear();
+            }
+            foreach (var v in m_Volumes) if (v != null) Destroy(v);
+            m_Volumes.Clear();
             Destroy(gameObject);
         }
 
@@ -48,8 +60,8 @@ namespace GLTFast
                     {
                         GameObject _target = VirtualSceneGraph.GetGameObjectFromIndex(trigger.nodes[j]);
                         CollisionNodeTrigger _col = InitCollisionDetector(ref _target);
-                        _collision.AddTarget(_target);
-                        _col.AddTarget(_obj);
+                        AddTarget(_collision, _target);
+                        AddTarget(_col, _obj);
                     }
                 }
             }
@@ -75,7 +87,7 @@ namespace GLTFast
 
                     // The detector sits on the node, the primitive is its only target
                     CollisionNodeTrigger _detector = InitCollisionDetector(ref _node);
-                    _detector.AddTarget(_primitive);
+                    AddTarget(_detector, _primitive);
                 }
             }
         }
@@ -140,6 +152,7 @@ namespace GLTFast
             volumeBody.isKinematic = true;
             volumeBody.useGravity = false;
 
+            m_Volumes.Add(target);
             return target;
         }
 
@@ -169,14 +182,20 @@ namespace GLTFast
                 _col = _collisionDetector;
             }
 
-            _col.AddTarget(obj);
-
             if (!m_CollisionsDetectors.Contains(_col))
             {
+                _col.Acquire();
                 m_CollisionsDetectors.Add(_col);
             }
 
             return _col;
+        }
+
+        // every target this trigger adds to a detector is recorded, so that Dispose removes exactly those
+        private void AddTarget(CollisionNodeTrigger detector, GameObject target)
+        {
+            detector.AddTarget(target);
+            m_AddedTargets.Add((detector, target));
         }
 
         private void Update()

@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("glTF-test-framework.Tests")] // TODO: Remove once those tests are no longer used.\
 [assembly: InternalsVisibleTo("glTFast.Editor.Tests")]
+[assembly: InternalsVisibleTo("glTFast.Mpeg.Editor.Tests")]
 [assembly: InternalsVisibleTo("glTFast.Editor")]
 [assembly: InternalsVisibleTo("glTFast.Export")]
 [assembly: InternalsVisibleTo("glTFast.Tests")]

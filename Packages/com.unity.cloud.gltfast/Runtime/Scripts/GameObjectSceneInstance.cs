@@ -45,24 +45,10 @@ namespace GLTFast
         public AudioListener audioListener { get; private set; }
 
         //// IDCC
-        private List<IMpegInteractivityTrigger> m_InteractivityTriggers;
-        private List<IMpegInteractivityAction> m_InteractivityActions;
-        private BehaviorController m_BehaviorController;
         private List<IMpegTrackable> m_Trackables;
         private List<IMpegAnchor> m_Anchors;
-        public BehaviorController behaviorController
-        {
-            get
-            {
-                if(m_BehaviorController == null)
-                {
-                    // Create a behavior controller to handle all behaviors
-                    m_BehaviorController = new GameObject("BehaviorController").AddComponent<BehaviorController>();
-                    m_BehaviorController.Init();
-                }
-                return m_BehaviorController;
-            }
-        }
+        /// <summary>The behavior controller of the scene, owned by InteractivityScene.</summary>
+        public BehaviorController behaviorController => InteractivityScene.Controller;
 
         /// <summary>
         /// Adds a camera
@@ -112,21 +98,6 @@ namespace GLTFast
                 audioListener = aListener;
             }
 
-            internal void AddInteractivityTrigger(IMpegInteractivityTrigger go)
-            {
-                if(m_InteractivityTriggers == null)
-                    m_InteractivityTriggers = new List<IMpegInteractivityTrigger>();
-                    
-                m_InteractivityTriggers.Add(go);
-            }
-
-            internal void AddInteractivityAction(IMpegInteractivityAction go)
-            {
-                if(m_InteractivityActions == null)
-                    m_InteractivityActions = new List<IMpegInteractivityAction>();
-                    
-                m_InteractivityActions.Add(go);
-            }
 
             internal void AddTrackable(IMpegTrackable go)
             {
@@ -166,26 +137,8 @@ namespace GLTFast
                     m_Trackables = null;
                 }
 
-                if(m_InteractivityTriggers != null)
-                {
-                    for(int i = 0; i < m_InteractivityTriggers.Count; i++)
-                    {
-                        m_InteractivityTriggers[i].Dispose();
-                    }
-                    m_InteractivityTriggers.Clear();
-                    m_InteractivityTriggers = null;
-                }
-
-                if(m_InteractivityActions != null)
-                {
-                    for(int i = 0; i < m_InteractivityActions.Count; i++)
-                    {
-                        m_InteractivityActions[i].Dispose();
-                    }
-                    m_InteractivityActions.Clear();
-                    m_InteractivityActions = null;
-                }
-                behaviorController.Dispose();
+                // triggers, actions, behaviors and what they added to the node game objects
+                InteractivityScene.DisposeAll();
             }
         
     }
