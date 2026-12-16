@@ -251,9 +251,12 @@ namespace GLTFast {
             var punctual = rootExt?.MPEG_lights_punctual;
             if (punctual != null)
             {
-                Metadata(punctual.color_accessor);
-                Metadata(punctual.intensity_accessor);
-                Metadata(punctual.range_accessor);
+                foreach (var light in punctual.GetLights())
+                {
+                    Metadata(light.color_accessor);
+                    Metadata(light.intensity_accessor);
+                    Metadata(light.range_accessor);
+                }
             }
             // 8.4.2.1
             var textureBased = rootExt?.MPEG_lights_texture_based?.lights;

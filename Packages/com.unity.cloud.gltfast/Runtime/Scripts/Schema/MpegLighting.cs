@@ -14,16 +14,56 @@
 namespace GLTFast.Schema {
 
     /// <summary>
-    /// MPEG_lights_punctual, glTF file level extension. "nature" is read as a string (registry
-    /// schema); Table 58 lists the numeric values PHYSICAL = 0 to UNSPECIFIED = 3.
+    /// One MPEG punctual light: the members of Table 58, an item of the lights array of the JSON schema (A.16).
+    /// "nature" is read as a string, as the schema has it; Table 58 lists the numeric values PHYSICAL = 0 to
+    /// UNSPECIFIED = 3.
     /// </summary>
     [System.Serializable]
-    public class MpegLightsPunctual {
+    public class MpegLightPunctual {
         public int light = -1;
         public string nature;
         public int color_accessor = -1;
         public int intensity_accessor = -1;
         public int range_accessor = -1;
+    }
+
+    /// <summary>
+    /// MPEG_lights_punctual, glTF file level extension. Table 58 lists the members of one light directly in the
+    /// extension; the JSON schema (A.16) wraps them in a "lights" array, which allows several lights. Both shapes
+    /// are read.
+    /// </summary>
+    [System.Serializable]
+    public class MpegLightsPunctual {
+        public MpegLightPunctual[] lights;
+
+        // Flat form (Table 58)
+        public int light = -1;
+        public string nature;
+        public int color_accessor = -1;
+        public int intensity_accessor = -1;
+        public int range_accessor = -1;
+
+        /// <summary>All lights described by this object, flat form first.</summary>
+        public System.Collections.Generic.List<MpegLightPunctual> GetLights() {
+            var list = new System.Collections.Generic.List<MpegLightPunctual>();
+            if (light >= 0) {
+                list.Add(new MpegLightPunctual {
+                    light = light,
+                    nature = nature,
+                    color_accessor = color_accessor,
+                    intensity_accessor = intensity_accessor,
+                    range_accessor = range_accessor
+                });
+            }
+            if (lights != null) {
+                foreach (var l in lights) {
+                    if (l != null && l.light >= 0) {
+                        list.Add(l);
+                    }
+                }
+            }
+            return list;
+        }
     }
 
     /// <summary>
