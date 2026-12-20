@@ -5,6 +5,7 @@
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "glTFast",
+        "maf",
         "Unity.InputSystem"
     ],
     "includePlatforms": [
