@@ -52,9 +52,11 @@ namespace GLTFast
             }
         }
 
+        // userInputParameters (MPEG_node_interactivity) are key=value pairs whose meaning the application defines.
+        // This player defines none, so a node accepts every input that reached it; which node a pointer press reached is
+        // checked by the scene trigger (UserInputSceneTrigger.PointerOnTargets).
         public bool Resolve()
         {
-            // TODO The application should implement this function
             return true;
         }
     }

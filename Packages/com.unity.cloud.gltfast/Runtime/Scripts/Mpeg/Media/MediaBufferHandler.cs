@@ -227,19 +227,10 @@ namespace GLTFast
             }
             
             Frame frame = Handler.readFrame(time);
-            while (frame == null)
+            if (frame == null)
             {
-                var tmp = Handler.readFrame();
-                if (tmp == null)
-                {
-                    break;
-                }
-                if (time < maf.getTime_s(tmp.timestamp))
-                {
-                    frame = tmp;
-                    break;
-                }
-            };
+                frame = NextFrame(() => Handler.readFrame(), f => maf.getTime_s(f.timestamp), time);
+            }
 
             if (frame != null)
             {
@@ -248,6 +239,29 @@ namespace GLTFast
             }
 
             return frame;
+        }
+
+        /// <summary>
+        /// Reads frames until one is due after <paramref name="time"/> and returns it. Frames older than the clock are late:
+        /// when no frame is due after the clock, the newest late frame is returned rather than none, because a decoder that
+        /// runs behind the clock (a large picture on a busy device) would otherwise leave the picture frozen.
+        /// </summary>
+        public static T NextFrame<T>(Func<T> read, Func<T, double> timeOf, double time) where T : class
+        {
+            T late = null;
+            while (true)
+            {
+                T f = read();
+                if (f == null)
+                {
+                    return late;
+                }
+                if (time < timeOf(f))
+                {
+                    return f;
+                }
+                late = f;
+            }
         }
 
         public void ClearPresentationFrameAndTimeOffset()

@@ -245,9 +245,8 @@ namespace GLTFast
                 var scene = m_GltfImport.GetSourceScene(m_GltfImport.DefaultSceneIndex ?? 0);
                 if (scene != null){
                     ConfigurePhysics(scene);
-                    ProcessMpegSceneInteractivityExtension(scene);
-                    // 8.2.1: node-level collision triggers not referenced by a scene trigger are for the physics engine only
-                    PhysicsOnlyNodes.Apply(m_GltfImport.GetSourceRoot(), scene);
+                    // 8.2: triggers, actions and behaviors of MPEG_scene_interactivity, and physics-only nodes
+                    InteractivityScene.Build(m_GltfImport.GetSourceRoot(), scene);
                     // Annex G.3.4: haptic media with autoplay or startTime is rendered without an action
                     HapticMediaStarter.Apply(m_GltfImport.GetSourceRoot());
                     ProcessMpegAnchorExtension(scene);
@@ -365,42 +364,6 @@ namespace GLTFast
             }
 #endif
 
-        }
-
-        void ProcessMpegSceneInteractivityExtension(Schema.Scene scene){
-
-            //// IDCC
-            if (scene.extensions.MPEG_scene_interactivity != null)
-            {
-                Schema.MpegSceneInteractivity mpegSceneInteractivity = scene.extensions.MPEG_scene_interactivity;
-                if (mpegSceneInteractivity.triggers != null)
-                {
-                    // Create triggers
-                    for (int i = 0; i < mpegSceneInteractivity.triggers.Length; i++)
-                    {
-                        Schema.Trigger trig = scene.extensions.MPEG_scene_interactivity.triggers[i];
-                        AddMPEGInteractivityTrigger(trig, i);
-                    }
-                }
-                if (mpegSceneInteractivity.actions != null)
-                {
-                    // Create actions
-                    for (int i = 0; i < mpegSceneInteractivity.actions.Length; i++)
-                    {
-                        Schema.Action act = scene.extensions.MPEG_scene_interactivity.actions[i];
-                        AddMPEGInteractivityAction(act, i);
-                    }
-                }
-                if(mpegSceneInteractivity.behaviors != null)
-                {
-                    // Create behaviors
-                    for (int i = 0; i < mpegSceneInteractivity.behaviors.Length; i++)
-                    {
-                        Schema.Behavior bhv = scene.extensions.MPEG_scene_interactivity.behaviors[i];
-                        AddMPEGInteractivityBehavior(bhv, i);
-                    }
-                }
-            }
         }
 
         void OnMeshAdded(
@@ -646,67 +609,12 @@ namespace GLTFast
         }
 
 
-        //// IDCC
-        public void AddMPEGInteractivityBehavior(Schema.Behavior bhv, int index)
-        {
-            GameObject go = new GameObject($"Behavior - {index}");
-            // Not useful to have an interface here, but following
-            // the same pattern than actions and triggers
-            IMpegInteractivityBehavior bhvIf = go.AddComponent<GLTFast.Behavior>();
-            bhvIf.InitializeBehavior(bhv);
-            m_Instantiator.SceneInstance.behaviorController.AddBehavior(bhvIf);
-            VirtualSceneGraph.AssignBehaviorIndexToBehavior(bhvIf, index);
-        }
+        //// IDCC: the interactivity runtime is built and owned by InteractivityScene
+        public void AddMPEGInteractivityBehavior(Schema.Behavior bhv, int index) => InteractivityScene.CreateBehavior(bhv, index);
 
+        public void AddMPEGInteractivityTrigger(Schema.Trigger trigger, int index) => InteractivityScene.CreateTrigger(trigger, index);
 
-        //// IDCC
-        public void AddMPEGInteractivityTrigger(Schema.Trigger trigger, int index)
-        {
-            GameObject go = new GameObject($"{trigger.type} - {index}");
-            IMpegInteractivityTrigger triggerIf = null;
-            switch (trigger.type)
-            {
-                case Schema.TriggerType.TRIGGER_COLLISION: triggerIf = go.AddComponent<CollisionSceneTrigger>(); break;
-                case Schema.TriggerType.TRIGGER_PROXIMITY: triggerIf = go.AddComponent<ProximitySceneTrigger>(); break;
-                case Schema.TriggerType.TRIGGER_USER_INPUT: triggerIf = go.AddComponent<UserInputSceneTrigger>(); break;
-                case Schema.TriggerType.TRIGGER_VISIBILITY: triggerIf = go.AddComponent<VisibilitySceneTrigger>(); break;
-            }
-            if (triggerIf == null)
-            {
-                throw new NotImplementedException($"Couldn't create trigger, type not recognized: {trigger.type}");
-            }
-            triggerIf.Init(trigger);
-            VirtualSceneGraph.AssignTriggerToIndex(triggerIf, index);
-            m_Instantiator.SceneInstance.AddInteractivityTrigger(triggerIf);
-        }
-
-
-        //// IDCC
-        public void AddMPEGInteractivityAction(Schema.Action action, int index)
-        {
-            GameObject go = new GameObject($"{action.type} - {index}");
-            IMpegInteractivityAction actionIf = null;
-            switch (action.type)
-            {
-                case Schema.ActionType.ACTION_ACTIVATE: actionIf = go.AddComponent<ActionActivate>(); break;
-                case Schema.ActionType.ACTION_TRANSFORM: actionIf = go.AddComponent<ActionTransform>(); break;
-                case Schema.ActionType.ACTION_BLOCK: actionIf = go.AddComponent<ActionBlock>(); break;
-                case Schema.ActionType.ACTION_ANIMATION: actionIf = go.AddComponent<ActionAnimation>(); break;
-                case Schema.ActionType.ACTION_MEDIA: actionIf = go.AddComponent<ActionMedia>(); break;
-                case Schema.ActionType.ACTION_MANIPULATE: actionIf = go.AddComponent<ActionManipulate>(); break;
-                case Schema.ActionType.ACTION_SET_MATERIAL: actionIf = go.AddComponent<ActionSetMaterial>(); break;
-                case Schema.ActionType.ACTION_SET_HAPTIC: actionIf = go.AddComponent<ActionSetHaptic>(); break;
-                case Schema.ActionType.ACTION_SET_AVATAR: actionIf = go.AddComponent<ActionSetAvatar>(); break;
-            }
-            if (actionIf == null)
-            {
-                throw new NotImplementedException($"Couldn't create action, type not recognized: {action.type} : {index}");
-            }
-            actionIf.Init(action);
-            ActionAffectedNodes.Register(actionIf, action);
-            VirtualSceneGraph.AssignActionToIndex(actionIf, index);
-            m_Instantiator.SceneInstance.AddInteractivityAction(actionIf);
-        }
+        public void AddMPEGInteractivityAction(Schema.Action action, int index) => InteractivityScene.CreateAction(action, index);
 
 
         //// IDCC

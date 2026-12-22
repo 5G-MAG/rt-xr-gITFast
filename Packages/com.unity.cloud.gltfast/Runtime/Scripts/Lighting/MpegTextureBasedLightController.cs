@@ -38,6 +38,8 @@ namespace GLTFast {
 
         MpegTextureBasedLight m_Light;
         UnityEngine.Material m_Skybox;
+        UnityEngine.Camera m_Capture;
+        RenderTexture m_Reflection;
         bool m_Active;
         bool m_HasIntensity;
         bool m_HasRotation;
@@ -49,6 +51,7 @@ namespace GLTFast {
         UnityEngine.Material m_PrevSkybox;
         AmbientMode m_PrevAmbientMode;
         DefaultReflectionMode m_PrevReflectionMode;
+        UnityEngine.Texture m_PrevCustomReflection;
         float m_PrevAmbientIntensity;
         float m_PrevReflectionIntensity;
         SphericalHarmonicsL2 m_PrevProbe;
@@ -84,12 +87,11 @@ namespace GLTFast {
                 MpegWarn.Once("lights_texture/texture", "MPEG_lights_texture_based: specular image texture " + light.specularImages[0] + " is not available");
                 return;
             }
-            // Skybox/Panoramic is only found when the build includes it; Assets/Resources/MpegEquirectSkybox.shader
-            // is part of every build and has the same properties
-            var shader = Shader.Find("Skybox/Panoramic");
-            if (shader == null) shader = Shader.Find("MPEG/EquirectSkybox");
+            // MPEG/EquirectSkybox (Shader/Resources, part of every build) maps the image as the glTF Sample Renderer and
+            // three.js do; Skybox/Panoramic is not used: it maps the image differently, and only some builds include it
+            var shader = Shader.Find("MPEG/EquirectSkybox");
             if (shader == null) {
-                MpegWarn.Once("lights_texture/shader", "MPEG_lights_texture_based: neither Skybox/Panoramic nor MPEG/EquirectSkybox is part of this build, no environment is set");
+                MpegWarn.Once("lights_texture/shader", "MPEG_lights_texture_based: MPEG/EquirectSkybox is not part of this build, no environment is set");
                 return;
             }
 
@@ -107,11 +109,28 @@ namespace GLTFast {
             m_Skybox.SetTexture("_MainTex", texture);
             SaveEnvironment();
             RenderSettings.skybox = m_Skybox;
-            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
             RenderSettings.ambientMode = AmbientMode.Skybox;
+            // the skybox reflection is only built when lighting is baked, and realtime reflection probes are off at
+            // the lower quality levels: render the skybox into a cube map and use it as the reflection
+            var captureObject = new GameObject("MPEG_lights_texture_based reflections");
+            captureObject.transform.SetParent(transform, false);
+            m_Capture = captureObject.AddComponent<UnityEngine.Camera>();
+            m_Capture.enabled = false;
+            m_Capture.cullingMask = 0;
+            m_Capture.clearFlags = CameraClearFlags.Skybox;
+            m_Reflection = new RenderTexture(128, 128, 16, RenderTextureFormat.ARGBHalf) {
+                dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = true };
+            m_Reflection.Create();
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+            RenderSettings.customReflectionTexture = m_Reflection;
             ApplyIntensity();
             m_Active = true;
             DynamicGI.UpdateEnvironment();
+            CaptureReflection();
+        }
+
+        void CaptureReflection() {
+            if (m_Capture != null && m_Reflection != null) m_Capture.RenderToCubemap(m_Reflection, 63);
         }
 
         static bool CheckFloat(Root root, int index, GltfAccessorAttributeType type, string what) {
@@ -135,6 +154,7 @@ namespace GLTFast {
             m_PrevSkybox = RenderSettings.skybox;
             m_PrevAmbientMode = RenderSettings.ambientMode;
             m_PrevReflectionMode = RenderSettings.defaultReflectionMode;
+            m_PrevCustomReflection = RenderSettings.customReflectionTexture;
             m_PrevAmbientIntensity = RenderSettings.ambientIntensity;
             m_PrevReflectionIntensity = RenderSettings.reflectionIntensity;
             m_PrevProbe = RenderSettings.ambientProbe;
@@ -142,11 +162,12 @@ namespace GLTFast {
         }
 
         void ApplyIntensity() {
-            if (m_Skybox != null && m_Skybox.HasProperty("_Exposure")) {
-                m_Skybox.SetFloat("_Exposure", m_Intensity);
-            }
-            RenderSettings.ambientIntensity = m_Intensity;
-            RenderSettings.reflectionIntensity = m_Intensity;
+            // the ambient light and the reflection are both computed from the skybox: with an exposure, the intensity
+            // is applied once, by the skybox
+            bool exposure = m_Skybox != null && m_Skybox.HasProperty("_Exposure");
+            if (exposure) m_Skybox.SetFloat("_Exposure", m_Intensity);
+            RenderSettings.ambientIntensity = exposure ? 1f : m_Intensity;
+            RenderSettings.reflectionIntensity = exposure ? 1f : m_Intensity;
         }
 
         void Update() {
@@ -189,6 +210,7 @@ namespace GLTFast {
             if (changed || Time.unscaledTime >= m_NextUpdate) {
                 m_NextUpdate = Time.unscaledTime + EnvironmentUpdateInterval;
                 DynamicGI.UpdateEnvironment();
+                CaptureReflection();
             }
         }
 
@@ -197,11 +219,13 @@ namespace GLTFast {
                 RenderSettings.skybox = m_PrevSkybox;
                 RenderSettings.ambientMode = m_PrevAmbientMode;
                 RenderSettings.defaultReflectionMode = m_PrevReflectionMode;
+                RenderSettings.customReflectionTexture = m_PrevCustomReflection;
                 RenderSettings.ambientIntensity = m_PrevAmbientIntensity;
                 RenderSettings.reflectionIntensity = m_PrevReflectionIntensity;
                 RenderSettings.ambientProbe = m_PrevProbe;
             }
             if (m_Skybox != null) Destroy(m_Skybox);
+            if (m_Reflection != null) { m_Reflection.Release(); Destroy(m_Reflection); }
         }
     }
 }

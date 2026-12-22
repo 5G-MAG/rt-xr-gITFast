@@ -77,6 +77,20 @@ namespace GLTFast
             m_NodeGameObject.Add(nodeIndex, node, item);
         }
 
+        /// <summary>
+        /// Replaces the node to game object map: node index to the game object that represents it. Used after a scene
+        /// update (MPEG_scene_dynamic) adds, removes or renumbers nodes, so that lookups by node index or by game object
+        /// reflect the live scene. Game objects of removed nodes are dropped from the map.
+        /// </summary>
+        public static void ReplaceNodeGameObjects(IEnumerable<KeyValuePair<int, GameObject>> nodes)
+        {
+            m_NodeGameObject.ClearAll();
+            foreach (var kv in nodes)
+            {
+                if (kv.Value != null) m_NodeGameObject.Add(kv.Key, kv.Key, kv.Value);
+            }
+        }
+
         public static Schema.Node GetNodeFromNodeIndex(int node)
         {
             return root.nodes[node];
@@ -240,6 +254,28 @@ namespace GLTFast
         public static IMpegInteractivityBehavior GetBehaviorByIndex(int index)
         {
             return m_BehaviorIndexBehavior.GetValueFromKey(index);
+        }
+
+        /// <summary>The behavior registered under an index, or null when there is none (no error is logged).</summary>
+        public static IMpegInteractivityBehavior TryGetBehaviorByIndex(int index)
+        {
+            int i = m_BehaviorIndexBehavior.keys.IndexOf(index);
+            return i >= 0 ? m_BehaviorIndexBehavior.values[i] : null;
+        }
+
+        /// <summary>The game object of a node index, or null when the node has none (no error is logged).</summary>
+        public static GameObject TryGetGameObjectFromIndex(int node)
+        {
+            int i = m_NodeGameObject.keys.IndexOf(node);
+            return i >= 0 ? m_NodeGameObject.values[i] : null;
+        }
+
+        /// <summary>Forgets the triggers, actions and behaviors of the scene (InteractivityScene.DisposeAll).</summary>
+        internal static void ClearInteractivity()
+        {
+            m_TriggerIndexTrigger.ClearAll();
+            m_ActionIndexAction.ClearAll();
+            m_BehaviorIndexBehavior.ClearAll();
         }
 
         public static void AssignBehaviorIndexToBehavior(IMpegInteractivityBehavior bhv, int index)

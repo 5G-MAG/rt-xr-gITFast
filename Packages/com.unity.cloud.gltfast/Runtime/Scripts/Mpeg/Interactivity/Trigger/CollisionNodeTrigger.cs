@@ -38,6 +38,40 @@ namespace GLTFast
         }
 
         private Rigidbody m_Rb;
+        // components this detector added to the node game object, removed with it
+        private readonly List<Component> m_Added = new List<Component>();
+        // scene triggers and physics-only setups that use this detector; it is removed when the last one releases it
+        private int m_Users;
+
+        internal void Acquire() { m_Users++; }
+
+        internal void Release()
+        {
+            if (--m_Users <= 0) Destroy(this);
+        }
+
+        // scene triggers that added each target: a target stays while one of them still uses it
+        private readonly Dictionary<GameObject, int> m_TargetUsers = new Dictionary<GameObject, int>();
+
+        public void RemoveTarget(GameObject obj)
+        {
+            if (obj == null) return;
+            int users;
+            if (m_TargetUsers.TryGetValue(obj, out users) && users > 1)
+            {
+                m_TargetUsers[obj] = users - 1;
+                return;
+            }
+            m_TargetUsers.Remove(obj);
+            if (m_Target != null) m_Target.Remove(obj);
+            m_Touching.Remove(obj);
+        }
+
+        private void OnDestroy()
+        {
+            foreach (var c in m_Added) if (c != null) Destroy(c);
+            m_Added.Clear();
+        }
 #if UNITY_6000_0_OR_NEWER
         private PhysicsMaterial m_PhysicMat;
 #else
@@ -55,6 +89,7 @@ namespace GLTFast
                 if (!gameObject.TryGetComponent(out m_Rb))
                 {
                     m_Rb = gameObject.AddComponent<Rigidbody>();
+                    m_Added.Add(m_Rb);
                 }
                 m_GameEngineActions = new List<System.Action<GameObject>>();
             }
@@ -74,10 +109,12 @@ namespace GLTFast
                     int nodeIndex = VirtualSceneGraph.GetNodeIndexFromGameObject(gameObject);
                     Debug.LogWarning($"No mesh found for node index: {nodeIndex}. Assign default box collider");
                     BoxCollider _collider = gameObject.AddComponent<BoxCollider>();
+                    m_Added.Add(_collider);
                 }
                 else
                 {
                     MeshCollider _meshCol = gameObject.AddComponent<MeshCollider>();
+                    m_Added.Add(_meshCol);
                     UnityEngine.Mesh _msh = VirtualSceneGraph.TryGetMeshOfGltfMesh(meshIndex);
                     if (_msh == null) _msh = VirtualSceneGraph.GetMeshFromIndex(meshIndex);
                     _meshCol.sharedMesh = _msh;
@@ -101,6 +138,7 @@ namespace GLTFast
                 {
                     if (_colliderMeshes[m] == null) continue;
                     MeshCollider _colMeshCol = gameObject.AddComponent<MeshCollider>();
+                    m_Added.Add(_colMeshCol);
                     _colMeshCol.sharedMesh = _colliderMeshes[m];
                     _colMeshCol.convex = true;
                     _added++;
@@ -153,9 +191,38 @@ namespace GLTFast
             }
         }
 
+        /// <summary>
+        /// Applies new node-level collision parameters (a scene update changed them) to this detector: the colliders it
+        /// added are replaced and the rigid body settings are applied again. The rigid body itself is kept, with its
+        /// motion. With null, the defaults of a node without a node-level collision trigger are applied.
+        /// </summary>
+        internal void Reconfigure(MpegNodeInteractivity.Trigger node_info)
+        {
+            for (int i = m_Added.Count - 1; i >= 0; i--)
+            {
+                if (m_Added[i] is Collider)
+                {
+                    // immediately, so that the colliders of the new parameters are added in the same frame
+                    DestroyImmediate(m_Added[i]);
+                    m_Added.RemoveAt(i);
+                }
+            }
+            if (m_Rb != null)
+            {
+                m_Rb.constraints = RigidbodyConstraints.None;
+                m_Rb.collisionDetectionMode = CollisionDetectionMode.Discrete;
+            }
+            if (node_info != null) InitExtension(node_info);
+            else Init();
+        }
+
         public void AddTarget(GameObject obj)
         {
-            if (!m_Target.Contains(obj) && obj != gameObject)
+            if (obj == null || obj == gameObject) return;
+            int users;
+            m_TargetUsers.TryGetValue(obj, out users);
+            m_TargetUsers[obj] = users + 1;
+            if (!m_Target.Contains(obj))
             {
                 m_Target.Add(obj);
             }
